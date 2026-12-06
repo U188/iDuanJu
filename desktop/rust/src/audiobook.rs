@@ -110,7 +110,7 @@ impl CoreEngine {
         if !is_safe_playback_url(&url, true) || !crate::security::DomainPolicy::new(&plugin.manifest.permissions.http).allows_url(&url) {
             return Err(("E_PERMISSION".into(), "听书音频地址未通过域名或公网校验".into()));
         }
-        let headers = raw.get("headers").and_then(Value::as_object).map(|o| o.iter().filter_map(|(k,v)| Some((k.clone(), text(Some(v), 500)))).collect()).unwrap_or_default();
+        let headers: std::collections::HashMap<String, String> = raw.get("headers").and_then(Value::as_object).map(|o| o.iter().filter_map(|(k,v)| Some((k.clone(), text(Some(v), 500)))).collect()).unwrap_or_default();
         let proxied = self.proxy.register_stream(crate::proxy::ProxyTicket { url: url.clone(), headers: headers.clone(), format: "audio".into(), ..Default::default() });
         Ok(json!(AudiobookAudio { url, proxied_url: Some(proxied), headers, format: text(raw.get("format"), 30) }))
     }
