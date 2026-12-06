@@ -4281,7 +4281,7 @@ actor MusicProviderHub {
         loginReq.httpBody = try? JSONSerialization.data(withJSONObject: [
             "username": config.username,
             "password": pwHash,
-            "deviceId": "iduanju0000000000000000000000001"
+            "deviceId": "jiebudiao00000000000000000000001"
         ])
         guard let (lData, lResp) = try? await session.data(for: loginReq),
               (lResp as? HTTPURLResponse)?.statusCode == 200,

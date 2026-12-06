@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iduanju_desktop/core/models.dart';
-import 'package:iduanju_desktop/core/search_grouper.dart';
+import 'package:jiebudiao_desktop/core/models.dart';
+import 'package:jiebudiao_desktop/core/search_grouper.dart';
 
 void main() {
   group('SearchResultGrouper', () {

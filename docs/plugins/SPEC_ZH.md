@@ -1,4 +1,4 @@
-# i短剧 插件规范 idj1（给写源的人看）
+# 戒不掉 插件规范 idj1（给写源的人看）
 
 > 版本：idj1 草案 · 2026-11-10（UTC+8）。App 还没有实现，这份是要冻结的格式。
 > 字段的完整类型标注见同目录 `idj-plugin.d.ts`，可运行的示例见 `manga18fx/`，检查和测试工具见 `harness/idj.mjs`。
@@ -22,7 +22,7 @@ manga18fx/
 | `id` | ✓ | 反向域名，全局唯一，如 `com.yourname.manga18fx`。装好后不能改，改了算另一个插件 |
 | `name` / `version` | ✓ | 显示名；版本号 `x.y.z`，升级必须变大 |
 | `author` | ✓ | `{ "name": "...", "contact": "..." }` |
-| `type` | ✓ | `video` 长视频 · `shortdrama` 短剧（竖屏、多集） · `comic` 漫画 · `live` 直播 · `music` 音乐 · `novel` 小说（见 §6.6） |
+| `type` | ✓ | `video` 长视频 · `shortdrama` 短剧（竖屏、多集） · `comic` 漫画 · `live` 直播 · `music` 音乐 · `novel` 小说（见 §6.6） · `audiobook` 听书（Android，见 §6.7） |
 | `adult` | ✓ | 必须显式写 `true/false`。`true` 的插件只在「片源管理」打开成人内容并通过 Face ID 后才出现 |
 | `minAppVersion` | ✓ | 低于这个版本的 App 拒绝安装 |
 | `entry` | ✓ | 入口脚本文件名 |
@@ -212,6 +212,7 @@ return {
 | :--- | :--- | :--- |
 | `play`（必需） | `{ id, title?, artist?, quality?, extraHash? }` | `{ url, headers?, quality?, entitlement?: "full"\|"preview" }` 或 `{ streams: [...] }`（`url` 需在 `permissions.media`/`http` 白名单内） |
 | `search` | `{ keyword, page?, limit? }` | `{ items: [Track] }` |
+| `trackDetail` | `{ id }` | `Track`；Android 可选，用于搜索候选的完整版本名、真实时长与 `extraHash`，返回 ID 必须与请求一致 |
 | `charts` | `{ limit? }` | `{ items: [{ id, name, subtitle?, updatedLabel?, cover?, tracks: [Track] }] }` |
 | `playlists` | `{ limit? }` | `{ items: [{ id, name, subtitle?, cover?, trackCount?, playCountText?, tracks?: [Track] }], personalized? }` |
 | `playlistDetail` | `{ id }` | `{ tracks: [Track] }` |
@@ -223,6 +224,8 @@ return {
 | `accountPlaylists` | `{}` | `{ items: [{ id, name, subtitle?, cover?, trackCount?, isSubscribed?, tracks?: [Track] }] }`（登录账号云歌单同步） |
 
 其中 `Track` 字段：`{ id, title, artist, album?, cover?, duration?, quality?, entitlement?, url?, headers?, artistId?, albumId?, extraHash?, lxPlatform? }`；若设置 `lxPlatform`（如 `"wy"` / `"tx"` / `"kg"`），用户额外导入的洛雪自定义音源脚本（`.js`）可自动对该插件曲目提供补充解析。
+
+歌曲时长未知时省略或返回 0，不使用固定占位秒数；完整版本名称（Remix、Live 等）应保留。Android 自动跨源匹配会比较歌手、版本和真实时长，必要时调用 `trackDetail` 补齐。只有兼容平台的已启用洛雪脚本才能解析该平台 ID；自动匹配到其他平台后使用新平台 ID，不重新标记原 ID。
 
 ## 6.6 小说插件（`type: "novel"`）标准导出接口
 
@@ -273,6 +276,43 @@ ChapterItem= { id, title, index?, volume?, isVip?, wordCount?, updatedAtMs? }
 - 云端拉取失败必须在 UI 显示「同步未生效：原因」，不静默吞错。
 
 可运行的参考实现：`examples/plugins/novel-fanqie/`（番茄小说，只读、无登录）。三端宿主对 `type: "novel"` 的桥接分别见 iOS `STV/Plugins/PluginNovel.swift`、Android `core/.../plugin/PluginNovel.kt`、PC `desktop/rust/src/novel.rs`。
+
+## 6.7 听书插件（`type: "audiobook"`，Android）
+
+独立听书模块使用音频书籍契约。当前仅 Android 实现，iOS/桌面端和旧版 Android 会拒绝未知类型；不要将听书插件标为 `music` 或 `novel` 来规避类型校验。App 不内置听书源，用户通过现有插件管理导入 `.idjplugin` 文件、manifest 链接或 JSON 包。
+
+必需能力：`detail`、`chapters`、`play`。可选能力：`home`、`category`、`search`、`filterPanel`。没有搜索能力时隐藏搜索入口；没有 `home` 时该插件页面显示占位说明，其他插件页面不受影响。分类、子分类、推荐分区的名称与归属全部由插件决定，宿主不内置任何题材或固定栏目。纯音频插件无需提供小说 `content`。
+
+Android 宿主提供「全部源 / 当前插件」搜索，按插件分组并独立分页。manifest 可选字符串 `searchNotice` 用于说明实际搜索范围，宿主最多显示 300 字；仅支持部分目录检索的插件应明确说明，未提供该字段的旧插件保持兼容。
+
+| 函数 | 参数 | 返回 |
+|---|---|---|
+| `home` | `{}` | `{ categories: [AudiobookCategory], sections?: [AudiobookSection], items?: [AudiobookItem] }`；推荐只返回导航，宿主自动按需加载首个分类 |
+| `category` | `{ id, page, cursor? }`，页码从 1 开始 | `{ items: [AudiobookItem], hasMore?, page?, nextCursor? }` |
+| `search` | `{ keyword, page }`，页码从 1 开始 | `{ items: [AudiobookItem], hasMore }` |
+| `detail` | `{ id }` | `AudiobookItem`（`id` 必须与请求一致，可省略由宿主补齐） |
+| `chapters` | `{ id, page, cursor? }` | `{ chapters: [AudioChapter], hasMore?, nextCursor? }` |
+| `play` | `{ bookId, chapterId }` | `{ url, headers?, format? }`，`format: "hls"` 可用于没有 `.m3u8` 后缀的 HLS 地址 |
+
+```js
+AudiobookItem = { id, title, author?, narrator?, cover?, coverHeaders?, desc?, chapterCount? }
+AudiobookCategory = { id, name, group?, isRank?, children?: [AudiobookCategory] }
+AudiobookSection = { id, title, items: [AudiobookItem], categoryId? }
+AudioChapter = { id, title, durationMs?, isVip? }
+```
+
+分类树允许嵌套；同一分区或分类可被多个入口引用，宿主按 `id` 保留每页的独立位置。分区 `categoryId` 和 `category({ id })` 的输入为不透明字符串，插件自行解析为题材、频道或筛选条件；`hasMore` 为 `true` 时必须能继续返回新页，重复游标或重复内容会中断加载并提示更新插件。
+
+与小说发现页一致，平面分类的 `group` 会生成一级栏目、组内分类作为二级选项；无 `group` 的树形分类则由父级生成栏目、子节点生成二级选项，深层节点仍可继续进入。`isRank: true` 只用于明确的有序榜单，不能根据标题猜测排名。`home()` 没有推荐书籍时宿主会自动拉首个分类，插件无需串行抓取所有栏目才能打开页面。
+
+- 书籍、章节 ID 为稳定、不透明字符串，不得塞入 Cookie/token 或短期签名地址。进度按插件＋书籍保存，恢复时以章节 ID 定位，目录序号不作为替代身份。
+- 目录必须按旧到新返回；正倒序仅影响界面展示，自动连播仍按原目录顺序。单页最多 5000 章，建议分页 50–200 章。宿主按需续拉目录，重复页、重复游标且仍声称有后续时报告错误，不把缺章伪装成完整目录。
+- `play` 返回公网 HTTPS 地址，域名必须属于 `permissions.media` / `permissions.http`；音频重定向、HLS 子列表、分段、密钥同样逐次校验。允许的请求头沿用 `PluginOut.headers`；登录凭据由宿主隔离 Cookie Jar 注入。
+- `isVip` 只是章节标记，不代表当前用户有权播放；需要登录/购买的章节应返回现有标准错误码，不得绕过访问控制。
+- 播放、倍速、后台服务、锁屏控制、每 5 秒及暂停/切章进度落盘、睡眠定时均由宿主管理。音频 URL 不持久化，恢复时重新调用 `play`。
+- 听书历史、收藏、已听章节与倍速保存在 Android 本机，并随 Android 完整备份/WebDAV 合并。历史和收藏删除带时间戳墓碑，防止旧备份恢复已删除项。已听章节仅由宿主在自然播放结束时记录，插件无需上报；尚无 iOS/桌面端听书进度契约。
+
+本模块单元验证：在 `android/` 执行 `./gradlew :core:test --tests '*PluginAudiobookTest'`。核心契约测试不代表第三方源已完成实际播放验证。
 
 ## 7. 只支持 idj1 格式
 

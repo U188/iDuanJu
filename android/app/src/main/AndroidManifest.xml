@@ -16,7 +16,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"
-        android:label="i短剧"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Idj"
         android:enableOnBackInvokedCallback="true"
@@ -41,7 +41,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="i短剧"
+            android:label="${appLabel}"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.Idj.Tv">
@@ -67,6 +67,14 @@
         </service>
         <service
             android:name=".music.MusicPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".audiobook.AudiobookPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

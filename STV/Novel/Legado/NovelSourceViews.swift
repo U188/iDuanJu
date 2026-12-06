@@ -552,6 +552,7 @@ struct NovelSearchView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var sources = LegadoSourceStore.shared
     @ObservedObject private var pluginStore = PluginStore.shared
+    @StateObject private var searchHistory = ModuleSearchHistoryStore(module: "novel")
     @State private var query = ""
     @State private var groups: [Group] = []
     @State private var done = 0
@@ -654,6 +655,10 @@ struct NovelSearchView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ModuleSearchHistorySection(store: searchHistory) { term in query = term; run() }
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                    }
                     if activeSourceCount == 0 && groups.isEmpty {
                         empty("还没有可用的书源", "先在「书源」里导入「阅读」(Legado) 书源，或安装一个小说插件", action: ("管理书源", { manage = true }))
                     } else if total > 0 {
@@ -881,8 +886,10 @@ struct NovelSearchView: View {
     }
 
     private func run() {
-        let q = query.trimmingCharacters(in: .whitespaces)
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+        query = q
+        searchHistory.add(q)
         focused = false
         suggestionTask?.cancel()
         suggestions = []

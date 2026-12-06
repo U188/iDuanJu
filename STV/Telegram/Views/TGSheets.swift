@@ -279,7 +279,7 @@ struct TGRulesView: View {
                     }
                 }
                 DSSection("导入 / 导出", separatorInset: 58) {
-                    ShareLink(item: store.exportText, preview: SharePreview("i短剧 频道屏蔽规则")) {
+                    ShareLink(item: store.exportText, preview: SharePreview("戒不掉 频道屏蔽规则")) {
                         DSRowLabel(title: "导出（JSON）", icon: "square.and.arrow.up", chevron: true).dsRow()
                     }
                     .buttonStyle(DSRowPress())

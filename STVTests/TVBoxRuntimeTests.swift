@@ -545,7 +545,7 @@ final class TVBoxRuntimeTests: XCTestCase {
         func fails(_ code: Int, _ body: String) -> String { message { try bridge { _ in (code, body) }.call(siteKey: "", api: "a", ext: "", jar: "", method: "homeContent", args: [], tag: nil) } }
         XCTAssertTrue(fails(401, #"{"e":"两台设备的时间相差超过 60 秒"}"#).contains("自动设置时间")); XCTAssertTrue(fails(401, #"{"e":"配对码不正确"}"#).contains("重新配对"))
         XCTAssertTrue(fails(403, #"{"e":"这台设备还没有信任该配置"}"#).contains("还没有信任")); XCTAssertTrue(fails(429, #"{"e":"x"}"#).contains("一分钟")); XCTAssertEqual(fails(502, #"{"e":"「站」网络超时"}"#), "桥接：「站」网络超时")
-        XCTAssertTrue(fails(404, #"{"e":"没有这个接口"}"#).contains("版本")); XCTAssertTrue(fails(200, "<html>").contains("没有 i短剧"))
+        XCTAssertTrue(fails(404, #"{"e":"没有这个接口"}"#).contains("版本")); XCTAssertTrue(fails(200, "<html>").contains("没有 戒不掉"))
         XCTAssertTrue(message { try bridge { _ in throw URLError(.cannotConnectToHost) }.call(siteKey: "", api: "", ext: "", jar: "", method: "x", args: [], tag: nil) }.contains("同一局域网"))
         let none = BridgeClient(store: .init(address: { "" }, setAddress: { _ in }, code: { nil }, setCode: { _ in }))
         XCTAssertFalse(none.paired); XCTAssertTrue(message { try none.spider(site: TVBoxSite(key: "k", name: "n", type: 3, api: "csp_A"), jar: "") }.contains("配对"))

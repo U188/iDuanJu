@@ -21,7 +21,7 @@ Future<void> main() async {
     center: true,
     backgroundColor: Color(0xFF0A0A0C),
     titleBarStyle: TitleBarStyle.hidden,
-    title: 'i短剧',
+    title: '戒不掉',
   );
   windowManager.waitUntilReadyToShow(windowOptions, () async {
     await windowManager.show();
@@ -66,7 +66,7 @@ class IDuanJuDesktopApp extends StatelessWidget {
         final dark = controller.settings.darkMode;
         final preset = controller.settings.fontPreset;
         return MaterialApp(
-          title: 'i短剧',
+          title: '戒不掉',
           debugShowCheckedModeBanner: false,
           scrollBehavior: const DesktopScrollBehavior(),
           themeMode: dark ? ThemeMode.dark : ThemeMode.light,

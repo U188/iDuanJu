@@ -27,7 +27,7 @@ struct RootTabView: View {
     @State private var outgoingTab: Int = -1
     @State private var tabDirection: CGFloat = 0
     @State private var mountedTabs: Set<Int>
-    @State private var paths = [NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath()]
+    @State private var paths = Array(repeating: NavigationPath(), count: 8)
     @State private var musicDragProgress: CGFloat = 0
     @Namespace private var musicPlayerNS
 
@@ -36,8 +36,9 @@ struct RootTabView: View {
     static let profileTabId = 4
     static let searchTabId = 5
     static let novelTabId = 6
+    static let audiobookTabId = 7
 
-    static func visibleItems(showTVBox: Bool = false, showMusic: Bool, showNovel: Bool = true) -> [TabItem] {
+    static func visibleItems(showTVBox: Bool = false, showMusic: Bool, showNovel: Bool = true, showAudiobook: Bool = true) -> [TabItem] {
         var list: [TabItem] = [
             TabItem(id: 0, title: "首页", symbol: "house.fill"),
         ]
@@ -51,6 +52,9 @@ struct RootTabView: View {
         if showNovel {
             list.append(TabItem(id: novelTabId, title: "小说", symbol: "book.closed.fill"))
         }
+        if showAudiobook {
+            list.append(TabItem(id: audiobookTabId, title: "听书", symbol: "headphones"))
+        }
         list.append(TabItem(id: profileTabId, title: "我的", symbol: "person.crop.circle.fill"))
         return list
     }
@@ -62,7 +66,7 @@ struct RootTabView: View {
             initial = Self.musicTabId
         } else if env["STV_HOME_TAB"] == "novel" || env["STV_HOME_SRC"] == "novel" {
             initial = Self.novelTabId
-        } else if let raw = env["STV_TAB"], let idx = Int(raw), (0...Self.novelTabId).contains(idx) {
+        } else if let raw = env["STV_TAB"], let idx = Int(raw), (0...Self.audiobookTabId).contains(idx) {
             initial = idx
         } else {
             initial = 0
@@ -74,7 +78,7 @@ struct RootTabView: View {
     var body: some View {
         GeometryReader { geo in
             let metrics = LayoutMetrics(width: geo.size.width, height: geo.size.height)
-            let navItems = Self.visibleItems(showTVBox: gate.showTVBoxTab, showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
+            let navItems = Self.visibleItems(showTVBox: gate.showTVBoxTab, showMusic: gate.showMusicTab, showNovel: gate.showNovelTab, showAudiobook: gate.showAudiobookTab)
             let showNav = paths[tab].isEmpty
             let showRail = showNav && metrics.useRail
             let showBottomBar = showNav && !metrics.useRail
@@ -100,6 +104,9 @@ struct RootTabView: View {
                         }
                         if gate.showNovelTab {
                             tabSlot(Self.novelTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { NovelHomeView(embedded: false) }
+                        }
+                        if gate.showAudiobookTab && !PluginStore.audiobookPlugins().isEmpty {
+                            tabSlot(Self.audiobookTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PluginAudiobookHomeView() }
                         }
                         tabSlot(Self.profileTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { ProfileView() }
                         tabSlot(Self.searchTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { SearchView() }
@@ -150,6 +157,9 @@ struct RootTabView: View {
                     }
                     .compatOnChange(of: gate.showNovelTab) { on in
                         if !on && tab == Self.novelTabId { tab = 0 }
+                    }
+                    .compatOnChange(of: gate.showAudiobookTab) { on in
+                        if !on && tab == Self.audiobookTabId { tab = 0 }
                     }
                     .compatOnChange(of: gate.showTVBoxTab) { on in
                         if !on && tab == Self.tvboxTabId { tab = 0 }

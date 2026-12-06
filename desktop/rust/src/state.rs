@@ -66,7 +66,7 @@ impl CoreEngine {
             "core",
             "OK",
             &format!(
-                "iDuanJu Desktop Core v{} 启动完成，本地流媒体/图片代理监听 127.0.0.1:{}",
+                "戒不掉 Desktop Core v{} 启动完成，本地流媒体/图片代理监听 127.0.0.1:{}",
                 APP_VERSION, engine.proxy.port
             ),
         );
@@ -468,6 +468,41 @@ impl CoreEngine {
                 let pid = str_p("pluginId");
                 self.run_novel_home(&pid).await
             }
+            "audiobook.home" => {
+                let pid = str_p("pluginId");
+                self.run_audiobook_home(&pid).await
+            }
+            "audiobook.category" => {
+                let pid = str_p("pluginId");
+                let id = str_p("categoryId");
+                let page = p.get("page").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+                let cursor = p.get("cursor").and_then(|v| v.as_str()).map(str::to_string);
+                self.run_audiobook_category(&pid, &id, page, cursor).await
+            }
+            "audiobook.search" => {
+                let pid = str_p("pluginId");
+                let keyword = str_p("keyword");
+                let page = p.get("page").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+                self.run_audiobook_search(&pid, &keyword, page).await
+            }
+            "audiobook.detail" => {
+                let pid = str_p("pluginId");
+                let id = str_p("bookId");
+                self.run_audiobook_detail(&pid, &id).await
+            }
+            "audiobook.chapters" => {
+                let pid = str_p("pluginId");
+                let id = str_p("bookId");
+                let page = p.get("page").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+                let cursor = p.get("cursor").and_then(|v| v.as_str()).map(str::to_string);
+                self.run_audiobook_chapters(&pid, &id, page, cursor).await
+            }
+            "audiobook.play" => {
+                let pid = str_p("pluginId");
+                let book_id = str_p("bookId");
+                let chapter_id = str_p("chapterId");
+                self.run_audiobook_play(&pid, &book_id, &chapter_id).await
+            }
             "novel.category" => {
                 let pid = str_p("pluginId");
                 let cat_id = str_p("categoryId");
@@ -623,6 +658,13 @@ impl CoreEngine {
                     PluginType::Novel => {
                         if has_home {
                             self.run_novel_home(&pid).await
+                        } else {
+                            Ok(json!({ "items": [] }))
+                        }
+                    }
+                    PluginType::Audiobook => {
+                        if has_home {
+                            self.run_audiobook_home(&pid).await
                         } else {
                             Ok(json!({ "items": [] }))
                         }

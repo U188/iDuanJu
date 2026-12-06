@@ -86,7 +86,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
   Future<void> _exportBackup() async {
     final path = await FilePicker.platform.saveFile(
       dialogTitle: '导出跨端 .idjbackup 备份',
-      fileName: 'iDuanJu-Desktop.idjbackup',
+      fileName: 'JieBuDiao-Desktop.idjbackup',
     );
     if (path != null && widget.ctrl.core != null) {
       try {
@@ -2121,6 +2121,12 @@ class _PluginsScreenState extends State<PluginsScreen> {
                 onChanged: (v) => ctrl.updateSettings(ctrl.settings.copyWith(enableTvbox: v)),
               ),
               _SettingSwitchRow(
+                title: '启用听书标签',
+                subtitle: '显示已安装的独立听书插件和后台播放入口',
+                value: ctrl.settings.showAudiobook,
+                onChanged: (v) => ctrl.updateSettings(ctrl.settings.copyWith(showAudiobook: v)),
+              ),
+              _SettingSwitchRow(
                 title: '启用 MacCMS 采集站',
                 subtitle: '支持用户手动添加公开 HTTPS 采集接口并参与全局聚合搜索',
                 value: ctrl.settings.enableMaccms,
@@ -2510,7 +2516,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
                     'url': _wdUrlCtrl.text.trim(),
                     'username': _wdUserCtrl.text.trim(),
                     'password': _wdPassCtrl.text,
-                    'remotePath': 'iDuanJu/sync.idjbackup',
+                    'remotePath': 'JieBuDiao/sync.idjbackup',
                   }),
                 ),
               ),

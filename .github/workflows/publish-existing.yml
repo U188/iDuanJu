@@ -78,7 +78,7 @@ jobs:
           python3 - <<'PY'
           import hashlib, os, pathlib, plistlib, re, zipfile
           badging = pathlib.Path('apk-manifest.txt').read_text()
-          m = re.search(r"package: name='app.iduanju' versionCode='(\d+)' versionName='([\d.]+)-android'", badging)
+          m = re.search(r"package: name='com.iduanju.jiebudiao' versionCode='(\d+)' versionName='([\d.]+)-android'", badging)
           assert m, 'Unexpected APK package/version'
           code, android_version = m.groups()
           ipa_files = list(pathlib.Path('dist/ios').glob('*.ipa'))
@@ -86,16 +86,16 @@ jobs:
           ipa = ipa_files[0]
           with zipfile.ZipFile(ipa) as archive:
               assert archive.testzip() is None
-              info = plistlib.loads(archive.read('Payload/STV.app/Info.plist'))
-              assert info['CFBundleIdentifier'] == 'com.local.STV'
+              info = plistlib.loads(archive.read('Payload/Jiebudiao.app/Info.plist'))
+              assert info['CFBundleIdentifier'] == 'com.iduanju.jiebudiao'
               assert 'iPhoneOS' in info['CFBundleSupportedPlatforms']
-              assert archive.getinfo('Payload/STV.app/STV').file_size > 0
+              assert archive.getinfo('Payload/Jiebudiao.app/Jiebudiao').file_size > 0
           version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
           assert re.fullmatch(r'\d+\.\d+(?:\.\d+)?', version)
           assert re.fullmatch(r'\d+', build)
           suffix = os.environ['SUFFIX']
           apk = pathlib.Path('dist/android/app-release.apk')
-          apk = apk.rename(apk.with_name(f'iDuanJu-{android_version}-{suffix}-android.apk'))
+          apk = apk.rename(apk.with_name(f'JieBuDiao-{android_version}-{suffix}-android.apk'))
           for package in [apk, ipa]:
               digest = hashlib.sha256(package.read_bytes()).hexdigest()
               package.with_name('SHA256SUMS.txt').write_text(f'{digest}  {package.name}\n')
@@ -121,11 +121,11 @@ jobs:
           for platform in android ios; do
             if [ "$platform" = android ]; then
               tag="$ANDROID_TAG"
-              title="i短剧 Android $ANDROID_VERSION · $RELEASE_LABEL"
+              title="戒不掉 Android $ANDROID_VERSION · $RELEASE_LABEL"
               install="包内版本为 $ANDROID_VERSION-android（$ANDROID_CODE），直接发布已验证产物。与 1.5.8 起的发布包使用同一分发签名，可覆盖安装。"
             else
               tag="$IOS_TAG"
-              title="i短剧 iOS ${IOS_VERSION}b${IOS_BUILD} · $RELEASE_LABEL"
+              title="戒不掉 iOS ${IOS_VERSION}b${IOS_BUILD} · $RELEASE_LABEL"
               install="包内版本为 $IOS_VERSION build $IOS_BUILD，直接发布已验证产物。IPA 未签名，最低 iOS 18，请自行重签侧载。"
             fi
             cat > "$platform-notes.md" <<EOF

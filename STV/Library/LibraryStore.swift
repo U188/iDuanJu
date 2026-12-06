@@ -297,7 +297,7 @@ final class LibraryStore: ObservableObject {
         let t = q.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
         let now = Int64(Date().timeIntervalSince1970 * 1000.0)
         searchHistory.removeAll { $0 == t }; searchHistory.insert(t, at: 0)
-        searchHistory = Array(searchHistory.prefix(10))
+        searchHistory = Array(searchHistory.prefix(20))
         searchHistoryMeta.added[t] = now
         searchHistoryMeta.deleted.removeValue(forKey: t)
         trimSearchMeta()
@@ -345,7 +345,7 @@ final class LibraryStore: ObservableObject {
         localMeta: SearchHistoryMeta,
         incomingItems: [String],
         incomingMeta: SearchHistoryMeta,
-        limit: Int = 10
+        limit: Int = 20
     ) -> ([String], SearchHistoryMeta) {
         let clearedAt = max(localMeta.clearedAt, incomingMeta.clearedAt)
         var deleted = localMeta.deleted

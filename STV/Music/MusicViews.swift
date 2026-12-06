@@ -23,6 +23,7 @@ struct MusicHomeView: View {
     @ObservedObject private var accounts = PluginAccountManager.shared
     @ObservedObject private var lxStore = LXMusicSourceStore.shared
     @ObservedObject private var mfStore = MusicFreePluginStore.shared
+    @StateObject private var searchHistory = ModuleSearchHistoryStore(module: "music")
 
     @State private var subTab: SubTab = .discover
     @State private var chartPluginID: String? = nil
@@ -48,6 +49,8 @@ struct MusicHomeView: View {
     @State private var searchText = ""
     @State private var searchResults: [MusicTrack] = []
     @State private var searching = false
+    @State private var searchTask: Task<Void, Never>?
+    @State private var searchGeneration = 0
     @State private var presentedYueqian: YueqianPayload?
     @State private var yueqianHook: String = "谁都只得那双手 靠拥抱亦难任你拥有"
     @State private var toastText: String?
@@ -139,6 +142,10 @@ struct MusicHomeView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .compatOnChange(of: searchText) { value in
+            if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { clearSearch() }
+        }
+        .onDisappear { searchTask?.cancel(); searchGeneration += 1; searching = false }
         .task {
             syncChartPlatformWithEnabledSources()
             if charts.isEmpty || recommendedPlaylists.isEmpty { await reloadCharts(force: false) }
@@ -361,11 +368,10 @@ struct MusicHomeView: View {
                     .font(.system(size: 14.5))
                     .foregroundStyle(YMTheme.fg(scheme))
                     .submitLabel(.search)
-                    .onSubmit { Task { await runSearch() } }
+                    .onSubmit(runSearch)
                     if !searchText.isEmpty {
                         Button {
-                            searchText = ""
-                            searchResults = []
+                            clearSearch()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(YMTheme.secondary(scheme))
@@ -373,7 +379,7 @@ struct MusicHomeView: View {
                         .buttonStyle(.plain)
                     }
                     Button {
-                        Task { await runSearch() }
+                        runSearch()
                     } label: {
                         Text(searching ? "搜…" : "搜索")
                             .font(.system(size: 12.5, weight: .bold))
@@ -394,13 +400,20 @@ struct MusicHomeView: View {
                     )
                 )
 
+                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ModuleSearchHistorySection(store: searchHistory, textColor: YMTheme.fg(scheme),
+                        secondaryColor: YMTheme.secondary(scheme), chipColor: YMTheme.fill(scheme)) { term in
+                        searchText = term
+                        runSearch()
+                    }
+                }
                 if !searchResults.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("聚合搜索结果（\(searchResults.count)）")
                                 .font(.system(size: 16, weight: .bold))
                             Spacer()
-                            Button("清空") { searchResults = []; searchText = "" }
+                            Button("清空", action: clearSearch)
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                         }
@@ -1927,16 +1940,31 @@ struct MusicHomeView: View {
         }
     }
 
-    private func runSearch() async {
+    private func clearSearch() {
+        searchGeneration += 1
+        searchTask?.cancel()
+        searchTask = nil
+        searchText = ""
+        searchResults = []
+        searching = false
+    }
+
+    private func runSearch() {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { searchResults = []; return }
+        guard !q.isEmpty else { clearSearch(); return }
+        searchText = q
+        searchHistory.add(q)
+        searchTask?.cancel()
+        searchGeneration += 1
+        let generation = searchGeneration
+        searchResults = []
         searching = true
-        defer { searching = false }
-        searchResults = await MusicProviderHub.shared.search(
-            query: q,
-            enabledSources: store.enabledOnlineSources,
-            nasConfigs: store.nasConfigs
-        )
+        searchTask = Task { @MainActor in
+            let found = await MusicProviderHub.shared.search(query: q, enabledSources: store.enabledOnlineSources, nasConfigs: store.nasConfigs)
+            guard !Task.isCancelled, generation == searchGeneration else { return }
+            if searchText.trimmingCharacters(in: .whitespacesAndNewlines) == q { searchResults = found }
+            searching = false
+        }
     }
 
     private func showToast(_ msg: String) {
@@ -2217,7 +2245,7 @@ struct YueqianSheetView: View {
                 .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.white.opacity(0.85)))
                 .padding(.horizontal, 24)
 
-                Text("i短剧 × 译梦 · 今日乐签")
+                Text("戒不掉 × 译梦 · 今日乐签")
                     .font(.system(size: 12))
                     .foregroundStyle(YMTheme.paperInk.opacity(0.5))
                 Spacer()

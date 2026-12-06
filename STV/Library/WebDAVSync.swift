@@ -17,7 +17,7 @@ final class WebDAVSync: ObservableObject {
     private static let autoKey = "stv.webdav.auto"
     private static let lastAtKey = "stv.webdav.lastAt"
     private static let lastStatusKey = "stv.webdav.lastStatus"
-    private static let keychainService = "com.local.STV.webdav"
+    private static let keychainService = "com.iduanju.jiebudiao.webdav"
     private static let keychainAccount = "password"
 
     @Published var serverURL: String
@@ -38,7 +38,7 @@ final class WebDAVSync: ObservableObject {
     private init() {
         serverURL = d.string(forKey: Self.urlKey) ?? ""
         username = d.string(forKey: Self.userKey) ?? ""
-        remoteFolder = d.string(forKey: Self.folderKey) ?? "iDuanJu"
+        remoteFolder = d.string(forKey: Self.folderKey) ?? "JieBuDiao"
         autoSync = d.bool(forKey: Self.autoKey)
         lastSyncAt = d.object(forKey: Self.lastAtKey) as? Date
         lastStatus = d.string(forKey: Self.lastStatusKey)
@@ -79,7 +79,7 @@ final class WebDAVSync: ObservableObject {
         serverURL = ""
         username = ""
         password = ""
-        remoteFolder = "iDuanJu"
+        remoteFolder = "JieBuDiao"
         autoSync = false
         lastSyncAt = nil
         lastStatus = nil
@@ -217,7 +217,7 @@ final class WebDAVSync: ObservableObject {
     nonisolated static func cleanFolder(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " /\t\r\n"))
         let parts = trimmed.split(separator: "/").map(String.init).filter { !$0.isEmpty && $0 != "." && $0 != ".." }
-        return parts.isEmpty ? "iDuanJu" : parts.joined(separator: "/")
+        return parts.isEmpty ? "JieBuDiao" : parts.joined(separator: "/")
     }
 
     nonisolated static func buildTarget(serverURL: String, folder: String, username: String, password: String) throws -> Target {
@@ -268,7 +268,7 @@ final class WebDAVSync: ObservableObject {
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         r.httpMethod = method
         r.setValue(auth, forHTTPHeaderField: "Authorization")
-        r.setValue("iDuanJu-WebDAV/1.6", forHTTPHeaderField: "User-Agent")
+        r.setValue("JieBuDiao-WebDAV/1.6", forHTTPHeaderField: "User-Agent")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         r.httpBody = body
         return r

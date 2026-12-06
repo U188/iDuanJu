@@ -242,7 +242,7 @@ pub async fn invoke_musicfree(
 pub async fn fetch_lrclib_lyrics(title: &str, artist: &str) -> Result<LyricsResult, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
-        .user_agent("iDuanJu-Desktop/1.0.0")
+        .user_agent("JieBuDiao-Desktop/1.0.0")
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
@@ -675,7 +675,7 @@ async fn fnos_login(client: &reqwest::Client, base: &str, cfg: &NasMusicConfig) 
         .json(&json!({
             "username": cfg.username.trim(),
             "password": pw_hash,
-            "deviceId": "iduanju0000000000000000000000001"
+            "deviceId": "jiebudiao00000000000000000000001"
         }))
         .send()
         .await

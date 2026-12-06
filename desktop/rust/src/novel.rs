@@ -193,7 +193,7 @@ fn status_label(raw: &str) -> String {
 impl CoreEngine {
     /// Runs one idj1 export through the sandbox. Dispatch already runs inside the engine runtime, so this
     /// must await instead of nesting a second `block_on` (which would panic on a runtime worker thread).
-    async fn novel_call(&self, pid: &str, method: &str, arg: Value) -> Result<Value, (String, String)> {
+    pub(crate) async fn novel_call(&self, pid: &str, method: &str, arg: Value) -> Result<Value, (String, String)> {
         let (plugin, script, dir) = self.load_plugin_bundle(pid)?;
         invoke_idj1(plugin, script, dir, method.to_string(), arg, self.log_sink()).await
     }

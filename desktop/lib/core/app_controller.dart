@@ -11,7 +11,7 @@ import 'ffi_bridge.dart';
 import 'models.dart';
 import 'novel_models.dart';
 
-enum NavTab { home, discover, player, tvbox, comic, novel, music, plugins }
+enum NavTab { home, discover, player, tvbox, comic, novel, audiobook, music, plugins }
 
 /// Central application controller bridging Flutter UI, `media_kit` (`libmpv`), `window_manager`, and Rust `idj_core`.
 class AppController extends ChangeNotifier {
@@ -33,7 +33,7 @@ class AppController extends ChangeNotifier {
   Timer? _toastTimer;
   String? _activeStreamUrl;
   Map<String, String> _activeStreamHeaders = const {};
-  static const MethodChannel _floatingChannel = MethodChannel('app.iduanju/floating_player');
+  static const MethodChannel _floatingChannel = MethodChannel('com.iduanju.jiebudiao/floating_player');
 
   // Overlay Detail & Actor Profile pages (preserves underlying tab scroll position)
   MediaDetail? inspectingDetail;
@@ -53,6 +53,58 @@ class AppController extends ChangeNotifier {
   List<FavoriteMedia> favorites = [];
   List<MusicTrack> musicFavorites = [];
   Map<String, PluginAccountProfile> accountProfiles = {};
+
+  List<InstalledPlugin> get audiobookPlugins => plugins.where((p) => p.enabled && p.type == 'audiobook').toList();
+  String? audiobookPluginId;
+  List<Map<String, dynamic>> audiobookItems = [];
+  List<Map<String, dynamic>> audiobookChapters = [];
+  Map<String, dynamic>? audiobookBook;
+  String? audiobookAudioUrl;
+  bool audiobookLoading = false;
+  String? audiobookError;
+
+  Future<void> loadAudiobookHome() async {
+    final pid = audiobookPluginId ??= audiobookPlugins.firstOrNull?.id;
+    if (core == null || pid == null) return;
+    audiobookLoading = true;
+    audiobookError = null;
+    notifyListeners();
+    try {
+      final r = await core!.invoke('audiobook.home', {'pluginId': pid}) as Map<String, dynamic>;
+      audiobookItems = ((r['items'] as List?) ?? const []).whereType<Map>().map(Map<String, dynamic>.from).toList();
+    } catch (e) { audiobookError = '$e'; }
+    audiobookLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> openAudiobook(Map<String, dynamic> item) async {
+    final pid = audiobookPluginId;
+    if (core == null || pid == null) return;
+    audiobookBook = item;
+    audiobookChapters = [];
+    try {
+      final r = await core!.invoke('audiobook.detail', {'pluginId': pid, 'bookId': item['id']}) as Map<String, dynamic>;
+      audiobookBook = Map<String, dynamic>.from((r['book'] as Map?) ?? item);
+      audiobookChapters = ((r['chapters'] as List?) ?? const []).whereType<Map>().map(Map<String, dynamic>.from).toList();
+    } catch (e) { audiobookError = '$e'; }
+    notifyListeners();
+  }
+
+  Future<void> playAudiobook(Map<String, dynamic> chapter) async {
+    final pid = audiobookPluginId;
+    final bookId = audiobookBook?['id']?.toString();
+    if (core == null || pid == null || bookId == null) return;
+    try {
+      final r = await core!.invoke('audiobook.play', {'pluginId': pid, 'bookId': bookId, 'chapterId': chapter['id']}) as Map<String, dynamic>;
+      audiobookAudioUrl = (r['proxiedUrl'] ?? r['url'])?.toString();
+      if (audiobookAudioUrl == null || audiobookAudioUrl!.isEmpty) throw StateError('插件没有返回音频地址');
+      await musicPlayer.pause();
+      await videoPlayer.pause();
+      await novelAudioPlayer.open(Media(audiobookAudioUrl!));
+      await novelAudioPlayer.play();
+    } catch (e) { audiobookError = '$e'; }
+    notifyListeners();
+  }
   AppSettings settings = const AppSettings();
   List<CoreLogEntry> logs = [];
 
@@ -268,7 +320,7 @@ class AppController extends ChangeNotifier {
   AppController() {
     videoPlayer = Player(
       configuration: const PlayerConfiguration(
-        title: 'iDuanJu Video',
+        title: '戒不掉 Video',
         bufferSize: 64 * 1024 * 1024,
       ),
     );
@@ -280,10 +332,10 @@ class AppController extends ChangeNotifier {
     );
     unawaited(_configureMpvProperties(useHardware: true));
     musicPlayer = Player(
-      configuration: const PlayerConfiguration(title: 'iDuanJu Music'),
+      configuration: const PlayerConfiguration(title: '戒不掉 Music'),
     );
     novelAudioPlayer = Player(
-      configuration: const PlayerConfiguration(title: 'iDuanJu 听书'),
+      configuration: const PlayerConfiguration(title: '戒不掉 听书'),
     );
     _subs.add(novelAudioPlayer.stream.playing.listen((p) {
       if (_disposed) return;
@@ -681,7 +733,7 @@ class AppController extends ChangeNotifier {
   Future<void> bootstrap() async {
     try {
       final supportDir = await getApplicationSupportDirectory();
-      final dataDir = '${supportDir.path}${Platform.pathSeparator}iduanju_core';
+      final dataDir = '${supportDir.path}${Platform.pathSeparator}jiebudiao_core';
       core = await IdjCoreBridge.initialize(dataDir);
       await refreshSnapshot();
       await refreshLogs();

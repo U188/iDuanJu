@@ -6,8 +6,8 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:iduanju_desktop/core/app_controller.dart';
-import 'package:iduanju_desktop/main.dart';
+import 'package:jiebudiao_desktop/core/app_controller.dart';
+import 'package:jiebudiao_desktop/main.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

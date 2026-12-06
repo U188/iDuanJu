@@ -60,12 +60,12 @@ try {
 }
 
 $ReleaseDir = Join-Path $Root "build\windows\x64\runner\Release"
-$ExePath = Join-Path $ReleaseDir "iduanju_desktop.exe"
+$ExePath = Join-Path $ReleaseDir "jiebudiao_desktop.exe"
 if (-not (Test-Path $ExePath)) {
   throw "Expected executable not found at $ExePath"
 }
 
-Write-Host "==> [3/4] Staging idj_core.dll alongside iduanju_desktop.exe..."
+Write-Host "==> [3/4] Staging idj_core.dll alongside jiebudiao_desktop.exe..."
 Copy-Item -Path $DllSrc -Destination (Join-Path $ReleaseDir "idj_core.dll") -Force
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

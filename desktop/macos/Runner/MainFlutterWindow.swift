@@ -16,7 +16,7 @@ class MainFlutterWindow: NSWindow {
 
     // Register native independent floating video panel channel (true dual-window + game overlay!)
     let channel = FlutterMethodChannel(
-      name: "app.iduanju/floating_player",
+      name: "com.iduanju.jiebudiao/floating_player",
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     self.floatingChannel = channel

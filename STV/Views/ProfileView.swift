@@ -84,7 +84,7 @@ struct ProfileView: View {
     @ViewBuilder private var backupAndMaintenance: some View {
         DSSection(
             "数据备份与迁移",
-            footer: "支持 WebDAV 多端同步进度与插件；换证书自签或换机前也可导出本地备份，退到后台会自动写入系统「文件 → 我的 iPhone → i短剧 → AutoBackup」防掉签。",
+            footer: "支持 WebDAV 多端同步进度与插件；换证书自签或换机前也可导出本地备份，退到后台会自动写入系统「文件 → 我的 iPhone → 戒不掉 → AutoBackup」防掉签。",
             separatorInset: 58
         ) {
             DSLinkRow("WebDAV 多端同步", route: Route.webdav, icon: "icloud.and.arrow.up", value: webdav.statusBadge)
@@ -119,7 +119,7 @@ struct ProfileView: View {
 
     static var versionText: String {
         let i = Bundle.main.infoDictionary
-        return "i短剧 \(i?["CFBundleShortVersionString"] as? String ?? "") (\(i?["CFBundleVersion"] as? String ?? ""))"
+        return "戒不掉 \(i?["CFBundleShortVersionString"] as? String ?? "") (\(i?["CFBundleVersion"] as? String ?? ""))"
     }
 
     private func maintenance(_ t: String, _ icon: String, _ action: @escaping () async -> Void) -> some View {

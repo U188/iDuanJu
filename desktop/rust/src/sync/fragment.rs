@@ -45,6 +45,7 @@ pub fn local_view(store: &LibraryStore) -> SyncDoc {
 fn home_prefs(s: &AppSettings) -> Value {
     json!({
         "showTVBoxTab": s.enable_tvbox,
+        "showAudiobookTab": s.show_audiobook,
         "enableCMS": s.enable_maccms,
         "homeOrder": s.home_source_order,
         "homeHidden": s.hidden_home_sources,

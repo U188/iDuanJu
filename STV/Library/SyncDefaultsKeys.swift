@@ -42,6 +42,7 @@ enum SyncDefaultsKeys {
         "showChannelsTab": "stv.home.showChannels",
         "showMangaTab": "stv.home.showManga",
         "showNovelTab": "stv.home.showNovel",
+        "showAudiobookTab": "stv.home.showAudiobook",
         "showMusicTab": "stv.home.showMusic",
         "showTVBoxTab": "stv.home.showTVBox",
         "enableCMS": "stv.sources.enableCMS",

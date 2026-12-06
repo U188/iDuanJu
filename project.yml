@@ -1,4 +1,4 @@
-name: STV
+name: Jiebudiao
 options:
   bundleIdPrefix: com.local
   deploymentTarget:
@@ -21,7 +21,7 @@ packages:
     url: https://github.com/mpvkit/MPVKit
     from: 1.0.0
 targets:
-  STV:
+  Jiebudiao:
     type: application
     platform: iOS
     sources:
@@ -39,10 +39,11 @@ targets:
       - package: MPVKit
         product: MPVKit
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.local.STV
+      PRODUCT_BUNDLE_IDENTIFIER: com.iduanju.jiebudiao
+      PRODUCT_MODULE_NAME: STV
       GENERATE_INFOPLIST_FILE: YES
-      MARKETING_VERSION: "1.0.12"
-      CURRENT_PROJECT_VERSION: "13"
+      MARKETING_VERSION: "1.0.13"
+      CURRENT_PROJECT_VERSION: "14"
       SWIFT_EMIT_LOC_STRINGS: YES
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -64,7 +65,7 @@ targets:
     info:
       path: STV/Info.plist
       properties:
-        CFBundleDisplayName: i短剧
+        CFBundleDisplayName: 戒不掉
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIFileSharingEnabled: true
@@ -91,7 +92,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-  STVTests:
+  JiebudiaoTests:
     type: bundle.unit-test
     platform: iOS
     sources:
@@ -105,29 +106,29 @@ targets:
       - path: shared/tvbox
         type: folder
     dependencies:
-      - target: STV
+      - target: Jiebudiao
     settings:
       GENERATE_INFOPLIST_FILE: YES
-      PRODUCT_BUNDLE_IDENTIFIER: com.local.STVTests
-  STVUITests:
+      PRODUCT_BUNDLE_IDENTIFIER: com.iduanju.jiebudiao.tests
+  JiebudiaoUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - STVUITests
     dependencies:
-      - target: STV
+      - target: Jiebudiao
     settings:
       GENERATE_INFOPLIST_FILE: YES
-      PRODUCT_BUNDLE_IDENTIFIER: com.local.STVUITests
-      TEST_TARGET_NAME: STV
+      PRODUCT_BUNDLE_IDENTIFIER: com.iduanju.jiebudiao.uitests
+      TEST_TARGET_NAME: Jiebudiao
 schemes:
-  STV:
+  Jiebudiao:
     build:
       targets:
-        STV: all
-        STVTests: [test]
-        STVUITests: [test]
+        Jiebudiao: all
+        JiebudiaoTests: [test]
+        JiebudiaoUITests: [test]
     test:
       targets:
-        - STVTests
-        - STVUITests
+        - JiebudiaoTests
+        - JiebudiaoUITests

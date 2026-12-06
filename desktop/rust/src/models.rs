@@ -13,6 +13,7 @@ pub enum PluginType {
     Live,
     Music,
     Novel,
+    Audiobook,
 }
 
 impl PluginType {
@@ -23,6 +24,7 @@ impl PluginType {
             PluginType::Comic => &["detail", "pages"],
             PluginType::Live | PluginType::Music => &["play"],
             PluginType::Novel => &["detail", "chapters", "content"],
+            PluginType::Audiobook => &["detail", "chapters", "play"],
         }
     }
 
@@ -34,6 +36,7 @@ impl PluginType {
             PluginType::Live => "直播",
             PluginType::Music => "音乐",
             PluginType::Novel => "小说",
+            PluginType::Audiobook => "听书",
         }
     }
 }
@@ -577,6 +580,37 @@ pub struct NovelChapterItem {
     pub updated_at_ms: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookItem {
+    pub id: String,
+    pub plugin_id: String,
+    pub title: String,
+    #[serde(default)] pub author: String,
+    #[serde(default)] pub narrator: String,
+    #[serde(default)] pub cover: String,
+    #[serde(default)] pub desc: String,
+    #[serde(default)] pub chapter_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookChapter {
+    pub id: String,
+    pub title: String,
+    #[serde(default)] pub duration_ms: i64,
+    #[serde(default)] pub is_vip: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookAudio {
+    pub url: String,
+    #[serde(default)] pub proxied_url: Option<String>,
+    #[serde(default)] pub headers: HashMap<String, String>,
+    #[serde(default)] pub format: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelDetail {
@@ -988,7 +1022,7 @@ pub struct WebDavConfig {
 }
 
 fn default_remote_path() -> String {
-    "iDuanJu/sync.idjbackup".to_string()
+    "JieBuDiao/sync.idjbackup".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1017,6 +1051,8 @@ pub struct AppSettings {
     pub dark_mode: bool,
     #[serde(default)]
     pub enable_tvbox: bool,
+    #[serde(default = "default_true")]
+    pub show_audiobook: bool,
     #[serde(default)]
     pub enable_maccms: bool,
     #[serde(default)]
@@ -1111,6 +1147,7 @@ impl Default for AppSettings {
         Self {
             dark_mode: true,
             enable_tvbox: false,
+            show_audiobook: true,
             enable_maccms: false,
             show_adult: false,
             cas_sharpen: default_cas(),

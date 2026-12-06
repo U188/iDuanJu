@@ -1712,7 +1712,7 @@ struct HomeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("欢迎使用 i短剧")
+                        Text("欢迎使用 戒不掉")
                             .dsFont(26, .bold)
                             .foregroundStyle(STVTheme.text)
                         Text("几步接入你的插件订阅，或直接导入 PC / 手机备份即可开始追剧听歌。")

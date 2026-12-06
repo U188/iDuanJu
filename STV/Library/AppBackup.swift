@@ -115,6 +115,7 @@ enum AppBackup {
             var showChannelsTab: Bool? = nil
             var showMangaTab: Bool? = nil
             var showNovelTab: Bool? = nil
+            var showAudiobookTab: Bool? = nil
             var showMusicTab: Bool? = nil
             var showTVBoxTab: Bool? = nil
             var enableCMS: Bool? = nil
@@ -295,6 +296,7 @@ enum AppBackup {
         var legadoReplaceRulesJson: String? = nil
         var legadoAuth: LegadoAuthData? = nil
         var music: MusicData? = nil
+        var audiobook: PluginAudiobookLibraryState? = nil
         var hongguoAccount: HongguoWebAccount.PortableAuth? = nil
         var contentFilter: ContentFilterData? = nil
         var pluginAccounts: [String: PluginAccountItem]? = nil
@@ -331,7 +333,7 @@ enum AppBackup {
 
         var errorDescription: String? {
             switch self {
-            case .invalidFormat: return "不是有效的 i短剧 备份文件（.idjbackup）"
+            case .invalidFormat: return "不是有效的 戒不掉 备份文件（.idjbackup）"
             case .corruptData: return "备份文件已损坏或版本不受支持"
             }
         }
@@ -486,7 +488,7 @@ enum AppBackup {
         let stamp = df.string(from: Date())
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("BackupExport", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("i短剧备份-\(stamp).\(fileExtension)")
+        let url = dir.appendingPathComponent("戒不掉备份-\(stamp).\(fileExtension)")
         try data.write(to: url, options: .atomic)
         // Keep Documents/AutoBackup synchronized whenever the user exports manually.
         Task.detached(priority: .utility) { writeAutoBackupFile(data) }
@@ -694,12 +696,12 @@ enum AppBackup {
         let readme = dir.appendingPathComponent("防掉签恢复说明.txt")
         if !FileManager.default.fileExists(atPath: readme.path) {
             let note = """
-            i短剧 自动防掉签备份目录
+            戒不掉 自动防掉签备份目录
             ------------------------
             1. latest.idjbackup 会在 App 退到后台或导出备份时自动更新，包含你的已安装插件、片源、观看进度、收藏、书源与小说进度。
             2. 如果以后签名证书过期/掉签导致无法打开 App，请【先不要急着删数据】：
-               先在系统自带「文件」App →「我的 iPhone」→「i短剧」→「AutoBackup」中把 latest.idjbackup 复制保存到别的目录（如 iCloud 云盘或下载项）。
-            3. 卸载旧包并安装新签名的 i短剧 后，打开「我的 → 数据备份与迁移 → 从备份文件恢复」，选择 latest.idjbackup 即可一键无损恢复。
+               先在系统自带「文件」App →「我的 iPhone」→「戒不掉」→「AutoBackup」中把 latest.idjbackup 复制保存到别的目录（如 iCloud 云盘或下载项）。
+            3. 卸载旧包并安装新签名的 戒不掉 后，打开「我的 → 数据备份与迁移 → 从备份文件恢复」，选择 latest.idjbackup 即可一键无损恢复。
             """
             try? Data(note.utf8).write(to: readme, options: .atomic)
         }
@@ -1251,6 +1253,7 @@ enum AppBackup {
             showChannelsTab: gate.showChannelsTab,
             showMangaTab: gate.showMangaTab,
             showNovelTab: gate.showNovelTab,
+            showAudiobookTab: gate.showAudiobookTab,
             showMusicTab: gate.showMusicTab,
             showTVBoxTab: gate.showTVBoxTab,
             enableCMS: gate.enableCMS,
@@ -1279,6 +1282,7 @@ enum AppBackup {
             legadoReplaceRulesJson: replaceRulesJson,
             legadoAuth: legadoAuth,
             music: musicData,
+            audiobook: PluginAudiobookStore.shared.state,
             hongguoAccount: hongguoAccount,
             contentFilter: cfData,
             pluginAccounts: acctMap,
@@ -1603,6 +1607,10 @@ enum AppBackup {
             }
         }
 
+        if let audiobook = portable.audiobook {
+            PluginAudiobookStore.shared.merge(audiobook)
+        }
+
         // 10. Content filter word lists (LWW)
         if let cf = portable.contentFilter {
             ContentFilterStore.shared.mergeFromSync(cjk: cf.cjk, latin: cf.latin, nonConsent: cf.nonConsent, updatedAtMs: cf.updatedAtMs)
@@ -1723,6 +1731,7 @@ enum AppBackup {
             if let v = hp.showChannelsTab { d.set(v, forKey: "stv.home.showChannels") }
             if let v = hp.showMangaTab { d.set(v, forKey: "stv.home.showManga") }
             if let v = hp.showNovelTab { d.set(v, forKey: "stv.home.showNovel") }
+            if let v = hp.showAudiobookTab { d.set(v, forKey: "stv.home.showAudiobook") }
             if let v = hp.showMusicTab { d.set(v, forKey: "stv.home.showMusic") }
             if let v = hp.showTVBoxTab { d.set(v, forKey: "stv.home.showTVBox") }
             if let v = hp.enableCMS { d.set(v, forKey: "stv.sources.enableCMS") }

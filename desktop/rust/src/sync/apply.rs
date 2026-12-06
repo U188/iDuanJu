@@ -78,6 +78,7 @@ fn set_setting(settings: &mut AppSettings, key: &str, value: Option<&Value>) {
     let flag = value.and_then(Value::as_bool).unwrap_or(false);
     match key {
         "showTVBoxTab" => settings.enable_tvbox = flag,
+        "showAudiobookTab" => settings.show_audiobook = flag,
         "enableCMS" => settings.enable_maccms = flag,
         "adultUnlocked" => settings.show_adult = flag,
         "homeOrder" => settings.home_source_order = string_list(value, keep_as_is),

@@ -52,7 +52,7 @@ cp "$ROOT/rust/target/release/libidj_core.dylib" "$ROOT/macos/Frameworks/libidj_
 echo "==> [3/3] Building Flutter macOS desktop app..."
 (cd "$ROOT" && flutter pub get && flutter build macos --release)
 
-APP_BUNDLE="$ROOT/build/macos/Build/Products/Release/iduanju_desktop.app"
+APP_BUNDLE="$ROOT/build/macos/Build/Products/Release/jiebudiao_desktop.app"
 if [[ ! -d "$APP_BUNDLE" ]]; then
   echo "ERROR: Expected app bundle not found at $APP_BUNDLE" >&2
   exit 1
@@ -71,8 +71,8 @@ if [[ "$MAKE_DMG" -eq 1 ]]; then
   STAGE_DIR="$(mktemp -d)"
   trap 'rm -rf "$STAGE_DIR"' EXIT
 
-  # Present cleanly as `i短剧.app` inside the DMG with drag-to-Applications shortcut
-  cp -R "$APP_BUNDLE" "$STAGE_DIR/i短剧.app"
+  # Present cleanly as `戒不掉.app` inside the DMG with drag-to-Applications shortcut
+  cp -R "$APP_BUNDLE" "$STAGE_DIR/戒不掉.app"
   ln -s /Applications "$STAGE_DIR/Applications"
 
   DMG_NAME="iDuanJu-${VERSION_LABEL}-macos-${ARCH}.dmg"
@@ -82,7 +82,7 @@ if [[ "$MAKE_DMG" -eq 1 ]]; then
   echo "==> [4/4] Creating compressed macOS DMG: $DMG_PATH ..."
   for attempt in 1 2 3; do
     if hdiutil create \
-      -volname "i短剧 ${VERSION_LABEL}" \
+      -volname "戒不掉 ${VERSION_LABEL}" \
       -srcfolder "$STAGE_DIR" \
       -ov \
       -format UDZO \

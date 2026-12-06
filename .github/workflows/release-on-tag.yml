@@ -228,7 +228,7 @@ jobs:
           assert not pushed_tag.endswith('-android'), 'Trigger tag must not end with -android'
 
           badging = pathlib.Path('apk-manifest.txt').read_text()
-          m = re.search(r"package: name='app.iduanju' versionCode='(\d+)' versionName='([\d.]+)-android'", badging)
+          m = re.search(r"package: name='com.iduanju.jiebudiao' versionCode='(\d+)' versionName='([\d.]+)-android'", badging)
           assert m, f'Unexpected APK package/version: {badging[:300]}'
           android_code, android_version = m.groups()
 
@@ -237,10 +237,10 @@ jobs:
           ipa = ipa_files[0]
           with zipfile.ZipFile(ipa) as archive:
               assert archive.testzip() is None, 'Corrupt IPA'
-              info = plistlib.loads(archive.read('Payload/STV.app/Info.plist'))
-              assert info['CFBundleIdentifier'] == 'com.local.STV'
+              info = plistlib.loads(archive.read('Payload/Jiebudiao.app/Info.plist'))
+              assert info['CFBundleIdentifier'] == 'com.iduanju.jiebudiao'
               assert 'iPhoneOS' in info['CFBundleSupportedPlatforms']
-              assert archive.getinfo('Payload/STV.app/STV').file_size > 0
+              assert archive.getinfo('Payload/Jiebudiao.app/Jiebudiao').file_size > 0
           ios_version, ios_build = info['CFBundleShortVersionString'], info['CFBundleVersion']
           assert re.fullmatch(r'\d+\.\d+(?:\.\d+)?', ios_version)
           assert re.fullmatch(r'\d+', ios_build)
@@ -252,7 +252,7 @@ jobs:
           android_tag = f'v{android_version}{suffix_dash}-android'
 
           apk = pathlib.Path('dist/android/app-release.apk')
-          apk = apk.rename(apk.with_name(f'iDuanJu-{android_version}{suffix_dash}-android.apk'))
+          apk = apk.rename(apk.with_name(f'JieBuDiao-{android_version}{suffix_dash}-android.apk'))
 
           dmg_files = list(pathlib.Path('dist/desktop-macos').glob('*.dmg'))
           assert len(dmg_files) == 1, f'Expected one macOS DMG, found {dmg_files}'
@@ -267,7 +267,7 @@ jobs:
           with zipfile.ZipFile(win_zip) as wz:
               assert wz.testzip() is None, 'Corrupt Windows ZIP'
               names = wz.namelist()
-              assert any(n.endswith('iduanju_desktop.exe') for n in names), 'Missing iduanju_desktop.exe in Windows ZIP'
+              assert any(n.endswith('jiebudiao_desktop.exe') for n in names), 'Missing jiebudiao_desktop.exe in Windows ZIP'
               assert any(n.endswith('idj_core.dll') for n in names), 'Missing idj_core.dll in Windows ZIP'
           win_dest = pathlib.Path('dist/ios') / win_zip.name
           win_zip.rename(win_dest)
@@ -310,15 +310,15 @@ jobs:
           for platform in android ios; do
             if [ "$platform" = android ]; then
               tag="$ANDROID_TAG"
-              title="i短剧 Android ${ANDROID_VERSION} (${tag})"
+              title="戒不掉 Android ${ANDROID_VERSION} (${tag})"
               install="包内版本为 ${ANDROID_VERSION}-android（versionCode ${ANDROID_CODE}）。使用统一分发证书签名，可直接覆盖同签名旧版。"
             else
               tag="$IOS_TAG"
-              title="i短剧 ${IOS_VERSION} (iOS / macOS / Windows · ${tag})"
+              title="戒不掉 ${IOS_VERSION} (iOS / macOS / Windows · ${tag})"
               install=$(printf '%s\n%s\n%s' \
                 "- **iOS**：包内版本 ${IOS_VERSION} build ${IOS_BUILD}（IPA 未签名，最低 iOS 16，请自签或巨魔安装）。" \
-                '- **macOS (Apple Silicon)**：下载 `.dmg` 后将「i短剧」拖入「应用程序」；首次启动如提示已损坏，在终端运行一次 `xattr -cr /Applications/i短剧.app`。' \
-                '- **Windows (x64)**：下载 `.zip` 解压后直接双击 `iduanju_desktop.exe` 运行（绿色便携包，内置 Rust 核心 `idj_core.dll` 与 `libmpv`）。')
+                '- **macOS (Apple Silicon)**：下载 `.dmg` 后将「戒不掉」拖入「应用程序」；首次启动如提示已损坏，在终端运行一次 `xattr -cr /Applications/戒不掉.app`。' \
+                '- **Windows (x64)**：下载 `.zip` 解压后直接双击 `jiebudiao_desktop.exe` 运行（绿色便携包，内置 Rust 核心 `idj_core.dll` 与 `libmpv`）。')
             fi
 
             if [ -n "$NOTES_SRC" ]; then

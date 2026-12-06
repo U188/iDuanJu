@@ -6,6 +6,7 @@ pub mod maccms_tvbox;
 pub mod models;
 pub mod music_runtime;
 pub mod novel;
+pub mod audiobook;
 pub mod plugin_runtime;
 pub mod proxy;
 pub mod security;
@@ -37,7 +38,7 @@ pub extern "C" fn idj_init(data_dir_ptr: *const c_char) -> *mut c_char {
         unsafe { CStr::from_ptr(data_dir_ptr).to_string_lossy().into_owned() }
     };
     let dir = if dir_str.trim().is_empty() {
-        std::env::temp_dir().join("iduanju_desktop")
+        std::env::temp_dir().join("jiebudiao_desktop")
     } else {
         PathBuf::from(dir_str)
     };

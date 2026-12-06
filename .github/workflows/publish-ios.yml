@@ -54,12 +54,12 @@ jobs:
           version, build = re.fullmatch(r'v(\d+\.\d+)b(\d+)', os.environ['RELEASE_TAG']).groups()
           with zipfile.ZipFile(ipa) as archive:
               assert archive.testzip() is None, 'Corrupt IPA'
-              info = plistlib.loads(archive.read('Payload/STV.app/Info.plist'))
-              assert info['CFBundleIdentifier'] == 'com.local.STV'
+              info = plistlib.loads(archive.read('Payload/Jiebudiao.app/Info.plist'))
+              assert info['CFBundleIdentifier'] == 'com.iduanju.jiebudiao'
               assert info['CFBundleShortVersionString'] == version
               assert info['CFBundleVersion'] == build
               assert 'iPhoneOS' in info['CFBundleSupportedPlatforms']
-              assert archive.getinfo('Payload/STV.app/STV').file_size > 0
+              assert archive.getinfo('Payload/Jiebudiao.app/Jiebudiao').file_size > 0
           digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
           pathlib.Path('dist/SHA256SUMS.txt').write_text(f'{digest}  {ipa.name}\n')
           print(f'Validated {ipa.name}: iOS {version} build {build}; SHA256 {digest}')
@@ -88,4 +88,4 @@ jobs:
           文件校验见 SHA256SUMS.txt。
           EOF
           gh release create "$RELEASE_TAG" dist/*.ipa dist/SHA256SUMS.txt --target "$BUILD_SHA" \
-            --title "i短剧 iOS ${RELEASE_TAG#v}" --notes-file notes.md --prerelease
+            --title "戒不掉 iOS ${RELEASE_TAG#v}" --notes-file notes.md --prerelease

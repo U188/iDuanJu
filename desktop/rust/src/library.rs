@@ -47,6 +47,10 @@ pub struct PersistedState {
     /// PC novel shelf (`type: "novel"` plugin books opened on this device).
     #[serde(default)]
     pub novel_shelf: Vec<NovelShelfEntry>,
+    /// Standalone audiobook progress/favorites/listened state; kept as JSON so the shared
+    /// portable contract can evolve without coupling the Rust core to a platform UI model.
+    #[serde(default)]
+    pub audiobook_state: Value,
     #[serde(default)]
     pub settings: AppSettings,
 }
@@ -298,6 +302,7 @@ impl LibraryStore {
                 pobj.insert("progress".into(), json!(portable_progress));
                 pobj.insert("favorites".into(), json!(portable_favs));
                 pobj.insert("novelShelf".into(), json!(portable_novels));
+                pobj.insert("audiobook".into(), self.state.audiobook_state.clone());
                 write_portable(pobj, fragment, tombstones);
                 if !portable_accounts.is_empty() {
                     pobj.insert("pluginAccounts".into(), json!(portable_accounts));
@@ -602,6 +607,13 @@ impl LibraryStore {
             }
         }
         // Novel shelf merge: identity (pluginId, bookId), newest read position wins.
+        if let Some(audio) = archive.get("portable").and_then(|p| p.get("audiobook")) {
+            let incoming_at = audio.get("latestTimestamp").and_then(|v| v.as_i64()).unwrap_or(0);
+            let current_at = self.state.audiobook_state.get("latestTimestamp").and_then(|v| v.as_i64()).unwrap_or(0);
+            if incoming_at >= current_at {
+                self.state.audiobook_state = audio.clone();
+            }
+        }
         if let Some(arr) = archive
             .get("portable")
             .and_then(|p| p.get("novelShelf"))

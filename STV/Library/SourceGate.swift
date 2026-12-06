@@ -43,6 +43,7 @@ final class SourceGate: ObservableObject {
     @Published private(set) var showChannelsTab: Bool
     @Published private(set) var showMangaTab: Bool
     @Published private(set) var showNovelTab: Bool
+    @Published private(set) var showAudiobookTab: Bool
     @Published private(set) var showMusicTab: Bool
     /// Bottom tab / iPad rail TVBox entry. Default OFF (opt-in via 片源管理 or 频道开关).
     @Published private(set) var showTVBoxTab: Bool
@@ -61,6 +62,7 @@ final class SourceGate: ObservableObject {
     private static let showChannelsKey = "stv.home.showChannels"
     private static let showMangaKey = "stv.home.showManga"
     private static let showNovelKey = "stv.home.showNovel"
+    private static let showAudiobookKey = "stv.home.showAudiobook"
     private static let showMusicKey = "stv.home.showMusic"
     private static let showTVBoxKey = "stv.home.showTVBox"
     private static let enableCMSKey = "stv.sources.enableCMS"
@@ -83,6 +85,7 @@ final class SourceGate: ObservableObject {
         showChannelsTab = (d.object(forKey: Self.showChannelsKey) as? Bool) ?? true
         showMangaTab = (d.object(forKey: Self.showMangaKey) as? Bool) ?? true
         showNovelTab = (d.object(forKey: Self.showNovelKey) as? Bool) ?? true
+        showAudiobookTab = (d.object(forKey: Self.showAudiobookKey) as? Bool) ?? true
         showMusicTab = (d.object(forKey: Self.showMusicKey) as? Bool) ?? true
         showTVBoxTab = (d.object(forKey: Self.showTVBoxKey) as? Bool) ?? false
         enableCMS = (d.object(forKey: Self.enableCMSKey) as? Bool) ?? false
@@ -136,6 +139,7 @@ final class SourceGate: ObservableObject {
     func setShowChannelsTab(_ on: Bool) { showChannelsTab = on; d.set(on, forKey: Self.showChannelsKey); revision += 1 }
     func setShowMangaTab(_ on: Bool) { showMangaTab = on; d.set(on, forKey: Self.showMangaKey); revision += 1 }
     func setShowNovelTab(_ on: Bool) { showNovelTab = on; d.set(on, forKey: Self.showNovelKey); revision += 1 }
+    func setShowAudiobookTab(_ on: Bool) { showAudiobookTab = on; d.set(on, forKey: Self.showAudiobookKey); revision += 1 }
     func setShowMusicTab(_ on: Bool) { showMusicTab = on; d.set(on, forKey: Self.showMusicKey); revision += 1 }
     func setShowTVBoxTab(_ on: Bool) { showTVBoxTab = on; d.set(on, forKey: Self.showTVBoxKey); revision += 1 }
     func setEnableCMS(_ on: Bool) { enableCMS = on; d.set(on, forKey: Self.enableCMSKey); revision += 1 }
@@ -175,6 +179,7 @@ final class SourceGate: ObservableObject {
         showChannelsTab = (d.object(forKey: Self.showChannelsKey) as? Bool) ?? true
         showMangaTab = (d.object(forKey: Self.showMangaKey) as? Bool) ?? true
         showNovelTab = (d.object(forKey: Self.showNovelKey) as? Bool) ?? true
+        showAudiobookTab = (d.object(forKey: Self.showAudiobookKey) as? Bool) ?? true
         showMusicTab = (d.object(forKey: Self.showMusicKey) as? Bool) ?? true
         showTVBoxTab = (d.object(forKey: Self.showTVBoxKey) as? Bool) ?? false
         enableCMS = (d.object(forKey: Self.enableCMSKey) as? Bool) ?? false

@@ -10,7 +10,7 @@ use parking_lot::{Mutex, RwLock};
 use serde_json::json;
 use std::sync::Arc;
 
-const REMOTE_PATH: &str = "iDuanJu/sync.idjbackup";
+const REMOTE_PATH: &str = "JieBuDiao/sync.idjbackup";
 
 #[derive(Default)]
 struct FakeDav {

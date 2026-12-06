@@ -30,7 +30,7 @@ class InstalledPlugin {
   final String version;
   final String author;
   final String description;
-  final String type; // video | shortdrama | comic | live | music
+  final String type; // video | shortdrama | comic | live | music | novel | audiobook
   final bool adult;
   final bool enabled;
   final bool allowsLogin;
@@ -113,6 +113,7 @@ class InstalledPlugin {
         'live' => '直播',
         'music' => '音乐',
         'novel' => '小说',
+        'audiobook' => '听书',
         _ => '影视',
       };
 }
@@ -1206,6 +1207,7 @@ class HomeFolderConfig {
 class AppSettings {
   final bool darkMode;
   final bool enableTvbox;
+  final bool showAudiobook;
   final bool enableMaccms;
   final bool showAdult;
   final String casSharpen;
@@ -1235,6 +1237,7 @@ class AppSettings {
   const AppSettings({
     this.darkMode = true,
     this.enableTvbox = false,
+    this.showAudiobook = true,
     this.enableMaccms = false,
     this.showAdult = false,
     this.casSharpen = 'standard',
@@ -1265,6 +1268,7 @@ class AppSettings {
   AppSettings copyWith({
     bool? darkMode,
     bool? enableTvbox,
+    bool? showAudiobook,
     bool? enableMaccms,
     bool? showAdult,
     String? casSharpen,
@@ -1294,6 +1298,7 @@ class AppSettings {
       AppSettings(
         darkMode: darkMode ?? this.darkMode,
         enableTvbox: enableTvbox ?? this.enableTvbox,
+        showAudiobook: showAudiobook ?? this.showAudiobook,
         enableMaccms: enableMaccms ?? this.enableMaccms,
         showAdult: showAdult ?? this.showAdult,
         casSharpen: casSharpen ?? this.casSharpen,
@@ -1324,6 +1329,7 @@ class AppSettings {
   Map<String, dynamic> toJson() => {
         'darkMode': darkMode,
         'enableTvbox': enableTvbox,
+        'showAudiobook': showAudiobook,
         'enableMaccms': enableMaccms,
         'showAdult': showAdult,
         'casSharpen': casSharpen,
@@ -1364,6 +1370,7 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
         darkMode: j['darkMode'] != false,
         enableTvbox: j['enableTvbox'] == true,
+        showAudiobook: j['showAudiobook'] != false,
         enableMaccms: j['enableMaccms'] == true,
         showAdult: j['showAdult'] == true,
         casSharpen: (j['casSharpen'] ?? 'standard').toString(),

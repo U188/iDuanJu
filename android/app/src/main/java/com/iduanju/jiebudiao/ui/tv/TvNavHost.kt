@@ -1,0 +1,65 @@
+package com.iduanju.jiebudiao.ui.tv
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+import com.iduanju.jiebudiao.ui.tv.detail.TvDetailScreen
+import com.iduanju.jiebudiao.ui.tv.discover.TvDiscoverScreen
+import com.iduanju.jiebudiao.ui.tv.home.TvHomeScreen
+import com.iduanju.jiebudiao.ui.tv.mine.TvCollectionScreen
+import com.iduanju.jiebudiao.ui.tv.mine.TvFavoritesScreen
+import com.iduanju.jiebudiao.ui.tv.mine.TvHistoryScreen
+import com.iduanju.jiebudiao.ui.tv.mine.TvMineScreen
+import com.iduanju.jiebudiao.ui.tv.player.TvPlayerScreen
+import com.iduanju.jiebudiao.ui.tv.search.TvSearchScreen
+import com.iduanju.jiebudiao.ui.tv.sources.TvSourcesScreen
+import com.iduanju.jiebudiao.ui.tv.sync.TvSyncScreen
+
+private const val TRANSITION_MS = 160
+
+/** 电视端独立 NavHost：一级 Tab 保存 / 恢复状态，二级页压栈；detail / player 复用 ui/Routes.kt 的路由格式。 */
+@Composable
+fun TvNavHost(nav: NavHostController, modifier: Modifier = Modifier) {
+    androidx.compose.runtime.CompositionLocalProvider(com.iduanju.jiebudiao.ui.tv.focus.LocalTvNavigate provides { nav.navigate(it) }) {
+    NavHost(
+        navController = nav,
+        startDestination = TvRoutes.HOME,
+        modifier = modifier,
+        enterTransition = { fadeIn(tween(TRANSITION_MS)) },
+        exitTransition = { fadeOut(tween(TRANSITION_MS)) },
+        popEnterTransition = { fadeIn(tween(TRANSITION_MS)) },
+        popExitTransition = { fadeOut(tween(TRANSITION_MS)) },
+    ) {
+        composable(TvRoutes.HOME) { TvHomeScreen() }
+        composable(TvRoutes.SEARCH) { TvSearchScreen() }
+        composable(TvRoutes.DISCOVER) { TvDiscoverScreen() }
+        composable(TvRoutes.MINE) { TvMineScreen() }
+        composable(TvRoutes.HISTORY) { TvHistoryScreen() }
+        composable(TvRoutes.FAVORITES) { TvFavoritesScreen() }
+        composable(TvRoutes.SOURCES) { TvSourcesScreen() }
+        composable(TvRoutes.SYNC) { TvSyncScreen() }
+        composable(TvRoutes.COLLECTION, arguments = listOf(navArgument("title") { type = NavType.StringType }, navArgument("ids") { type = NavType.StringType })) { entry ->
+            val args = requireNotNull(entry.arguments)
+            val ids = args.getString("ids").orEmpty().split(',').filter { it.isNotBlank() }
+            TvCollectionScreen(args.getString("title").orEmpty(), ids)
+        }
+        composable(TvRoutes.DETAIL, arguments = listOf(navArgument("sid") { type = NavType.StringType })) { entry ->
+            TvDetailScreen(seriesId = entry.arguments?.getString("sid").orEmpty())
+        }
+        composable(
+            TvRoutes.PLAYER,
+            arguments = listOf(navArgument("sid") { type = NavType.StringType }, navArgument("ep") { type = NavType.IntType }),
+        ) { entry ->
+            TvPlayerScreen(seriesId = entry.arguments?.getString("sid").orEmpty(), startEp = entry.arguments?.getInt("ep") ?: 0)
+        }
+    }
+    }
+}

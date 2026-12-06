@@ -11,21 +11,21 @@ export TEST_RUNNER_STV_COMPAT_AI="${STV_COMPAT_AI:-0}"
 export TEST_RUNNER_STV_SHOT_DIR="$ROOT/artifacts/source-compat"
 packages=()
 if [[ -n "${SOURCE_PACKAGES:-}" ]]; then packages=(-clonedSourcePackagesDirPath "$SOURCE_PACKAGES"); fi
-xcodebuild -project STV.xcodeproj -scheme STV -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+xcodebuild -project Jiebudiao.xcodeproj -scheme Jiebudiao -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
  -derivedDataPath "${DERIVED_DATA:-/tmp/idj-source-compat-dd}" \
  "${packages[@]}" test \
- -only-testing:STVTests/PluginTests/testInstallerRejectsUnsafeRedirectsAndHeaders \
- -only-testing:STVTests/PluginTests/testAIMirrorRequiresCatalogNotLandingPage \
- -only-testing:STVTests/PluginTests/testOptInHuangguoAIReadOnlyPipeline \
- -only-testing:STVTests/PluginTests/testOptInM3UBundleThroughNativeRuntime \
- -only-testing:STVTests/PluginTests/testSubscriptionRejectsForeignWithoutClobberingCache \
- -only-testing:STVTests/PluginTests/testSubscriptionRefreshPersistsAndRejectsForeignUpdate \
- -only-testing:STVTests/RealRankRegressionTests/testUnsupportedFormatsAreNotBadSources \
- -only-testing:STVTests/RealRankRegressionTests/testMultilinePostBookURLPreservesIdentity \
- -only-testing:STVTests/RealRankRegressionTests/testDependentFiltersRegenerateUrlsAndStayScoped \
- -only-testing:STVTests/RealRankRegressionTests/testOptInTwoRealSourcesFilterRequests \
- -only-testing:STVTests/RealRankRegressionTests/testOptInPublicDomainClassicFlow \
- -only-testing:STVUITests/NovelUITests/testUnsupportedImportsShowHonestNativeFeedback \
- -only-testing:STVUITests/NovelUITests/testOptInPublicDomainClassicNativeReader \
- -only-testing:STVUITests/NovelUITests/testOptInTwoRealSourceFilterControls \
- -only-testing:STVUITests/PluginUITests/testOptInReviewedM3UNativePlayback CODE_SIGNING_ALLOWED=NO
+ -only-testing:JiebudiaoTests/PluginTests/testInstallerRejectsUnsafeRedirectsAndHeaders \
+ -only-testing:JiebudiaoTests/PluginTests/testAIMirrorRequiresCatalogNotLandingPage \
+ -only-testing:JiebudiaoTests/PluginTests/testOptInHuangguoAIReadOnlyPipeline \
+ -only-testing:JiebudiaoTests/PluginTests/testOptInM3UBundleThroughNativeRuntime \
+ -only-testing:JiebudiaoTests/PluginTests/testSubscriptionRejectsForeignWithoutClobberingCache \
+ -only-testing:JiebudiaoTests/PluginTests/testSubscriptionRefreshPersistsAndRejectsForeignUpdate \
+ -only-testing:JiebudiaoTests/RealRankRegressionTests/testUnsupportedFormatsAreNotBadSources \
+ -only-testing:JiebudiaoTests/RealRankRegressionTests/testMultilinePostBookURLPreservesIdentity \
+ -only-testing:JiebudiaoTests/RealRankRegressionTests/testDependentFiltersRegenerateUrlsAndStayScoped \
+ -only-testing:JiebudiaoTests/RealRankRegressionTests/testOptInTwoRealSourcesFilterRequests \
+ -only-testing:JiebudiaoTests/RealRankRegressionTests/testOptInPublicDomainClassicFlow \
+ -only-testing:JiebudiaoUITests/NovelUITests/testUnsupportedImportsShowHonestNativeFeedback \
+ -only-testing:JiebudiaoUITests/NovelUITests/testOptInPublicDomainClassicNativeReader \
+ -only-testing:JiebudiaoUITests/NovelUITests/testOptInTwoRealSourceFilterControls \
+ -only-testing:JiebudiaoUITests/PluginUITests/testOptInReviewedM3UNativePlayback CODE_SIGNING_ALLOWED=NO

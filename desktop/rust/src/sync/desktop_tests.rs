@@ -11,7 +11,7 @@ fn desktop_home_prefs_survive_stale_remote() {
     s.home_source_order = vec!["a".into(), "b".into()];
     s.hidden_home_sources = vec!["x".into()];
     let remote = phone_archive(json!({
-        "homePrefs": { "showTVBoxTab": true, "homeOrder": ["a", "b"], "homeHidden": ["x"], "showMusicTab": false }
+        "homePrefs": { "showTVBoxTab": true, "homeOrder": ["a", "b"], "homeHidden": ["x"], "showMusicTab": false, "showAudiobookTab": false }
     }));
     let first = sync_round(&mut t.store, Some(&remote), None);
 

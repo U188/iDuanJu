@@ -1,14 +1,14 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iduanju_desktop/core/ffi_bridge.dart';
-import 'package:iduanju_desktop/core/models.dart';
-import 'package:iduanju_desktop/core/novel_models.dart';
-import 'package:iduanju_desktop/theme/doodle_kit.dart';
-import 'package:iduanju_desktop/theme/idj_theme.dart';
-import 'package:iduanju_desktop/theme/motion_kit.dart';
-import 'package:iduanju_desktop/theme/skeleton_kit.dart';
-import 'package:iduanju_desktop/widgets/desktop_chrome.dart';
+import 'package:jiebudiao_desktop/core/ffi_bridge.dart';
+import 'package:jiebudiao_desktop/core/models.dart';
+import 'package:jiebudiao_desktop/core/novel_models.dart';
+import 'package:jiebudiao_desktop/theme/doodle_kit.dart';
+import 'package:jiebudiao_desktop/theme/idj_theme.dart';
+import 'package:jiebudiao_desktop/theme/motion_kit.dart';
+import 'package:jiebudiao_desktop/theme/skeleton_kit.dart';
+import 'package:jiebudiao_desktop/widgets/desktop_chrome.dart';
 
 void main() {
   testWidgets('Obsidian Doodle controls render cleanly in dark and light themes', (tester) async {

@@ -266,11 +266,14 @@ struct SearchView: View {
         ScrollView {
             if gate.searchSources.isEmpty {
                 VStack(spacing: 16) {
+                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        SearchHistorySection(editing: $editingHistory, pick: pick)
+                    }
                     DSEmptyState("暂未安装片源插件", systemImage: "puzzlepiece.extension", message: "请前往「我的 → 插件」安装视频或短剧插件后再进行搜索。")
                     NavigationLink(value: Route.plugins) { PillButtonLabel(title: "前往插件管理") }.buttonStyle(PressScale())
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, 72)
+                .padding(.top, 16)
             } else if submitted.isEmpty {
                 if !suggestions.isEmpty {
                     suggestionList
@@ -577,6 +580,7 @@ struct SearchView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(DSRowPress())
+                .simultaneousGesture(TapGesture().onEnded { LibraryStore.shared.addSearch(query) })
                 if item.id != suggestions.last?.id { Hairline().padding(.leading, 42) }
             }
         }
@@ -709,7 +713,7 @@ struct SearchView: View {
     private func pick(_ t: String) { query = t; submit() }
     private func submit() {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, !gate.searchSources.isEmpty else { return }
+        guard !q.isEmpty else { return }
 
         // Support `@片源名 剧名` inline syntax
         if q.hasPrefix("@"), let spaceIdx = q.firstIndex(of: " ") {
@@ -725,7 +729,9 @@ struct SearchView: View {
         }
 
         suggestionTask?.cancel(); suggestions = []
-        LibraryStore.shared.addSearch(q); submitted = q; run()
+        LibraryStore.shared.addSearch(q)
+        guard !gate.searchSources.isEmpty else { return }
+        submitted = q; run()
     }
 
     private func searchOneSource(_ src: DramaSource, keyword: String, page: Int, cursor: String?) async throws -> HGPage {

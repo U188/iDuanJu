@@ -194,7 +194,7 @@ final class BridgeClient: JarHost, @unchecked Sendable {
     }
 
     static func failure(_ code: Int, _ message: String, json: Bool) -> TVBoxError {
-        guard json else { return TVBoxError("桥接地址上没有 i短剧（HTTP \(code)）") }
+        guard json else { return TVBoxError("桥接地址上没有 戒不掉（HTTP \(code)）") }
         switch code {
         case 401 where message.contains("时间"): return TVBoxError("两台设备的时间相差超过 60 秒，请在两台设备的系统设置里打开「自动设置时间」")
         case 401: return TVBoxError(message.isEmpty || message.contains("配对码") ? "配对码不正确，请重新配对" : "桥接验证失败：\(message)")
@@ -210,7 +210,7 @@ final class BridgeClient: JarHost, @unchecked Sendable {
     private static func network(_ e: URLError, _ address: String) -> String {
         switch e.code {
         case .timedOut: return "桥接设备没有响应（\(address)）"
-        case .notConnectedToInternet, .dataNotAllowed: return "连不上桥接设备：请检查 Wi-Fi，以及系统设置里 i短剧 的「本地网络」权限"
+        case .notConnectedToInternet, .dataNotAllowed: return "连不上桥接设备：请检查 Wi-Fi，以及系统设置里 戒不掉 的「本地网络」权限"
         default: return "连不上桥接设备 \(address)：请确认两台设备在同一局域网，且对方已开启局域网桥接"
         }
     }

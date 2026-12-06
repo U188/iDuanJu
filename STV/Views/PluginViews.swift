@@ -3,13 +3,14 @@ import UniformTypeIdentifiers
 import CoreImage.CIFilterBuiltins
 
 private extension PluginType {
-    static let workbenchOrder: [PluginType] = [.shortdrama, .novel, .comic, .music, .video, .live]
+    static let workbenchOrder: [PluginType] = [.shortdrama, .novel, .audiobook, .comic, .music, .video, .live]
 
     var iconName: String {
         switch self {
         case .shortdrama: "film.stack"
         case .video: "play.rectangle.fill"
         case .novel: "book.closed.fill"
+        case .audiobook: "headphones"
         case .comic: "square.grid.2x2.fill"
         case .music: "music.note"
         case .live: "dot.radiowaves.left.and.right"
@@ -21,6 +22,7 @@ private extension PluginType {
         case .shortdrama: STVTheme.accent
         case .video: Color(red: 0.35, green: 0.56, blue: 0.96)
         case .novel: STVTheme.accentWarm
+        case .audiobook: Color(red: 0.94, green: 0.56, blue: 0.25)
         case .comic: Color(red: 0.88, green: 0.42, blue: 0.55)
         case .music: STVTheme.ok
         case .live: Color(red: 0.62, green: 0.48, blue: 0.95)
@@ -32,6 +34,7 @@ private extension PluginType {
         case .shortdrama: STVTheme.accentSoft
         case .video: Color(red: 0.35, green: 0.56, blue: 0.96).opacity(0.14)
         case .novel: STVTheme.warmSoft
+        case .audiobook: Color(red: 0.94, green: 0.56, blue: 0.25).opacity(0.14)
         case .comic: Color(red: 0.88, green: 0.42, blue: 0.55).opacity(0.14)
         case .music: STVTheme.okSoft
         case .live: Color(red: 0.62, green: 0.48, blue: 0.95).opacity(0.14)

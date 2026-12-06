@@ -17,6 +17,7 @@ import 'home_screen.dart';
 import 'music_now_playing_overlay.dart';
 import 'music_screen.dart';
 import 'novel_screen.dart';
+import 'audiobook_screen.dart';
 import 'onboarding_overlay.dart';
 import 'player_screen.dart';
 import 'plugins_screen.dart';
@@ -529,6 +530,7 @@ class _DesktopShellState extends State<DesktopShell> {
     NavTab.tvbox,
     NavTab.comic,
     NavTab.novel,
+    NavTab.audiobook,
     NavTab.music,
     NavTab.plugins,
   ];
@@ -539,6 +541,7 @@ class _DesktopShellState extends State<DesktopShell> {
         NavTab.tvbox => TvBoxScreen(ctrl: ctrl),
         NavTab.comic => ComicScreen(ctrl: ctrl),
         NavTab.novel => NovelScreen(ctrl: ctrl),
+        NavTab.audiobook => AudiobookScreen(ctrl: ctrl),
         NavTab.music => MusicScreen(ctrl: ctrl),
         NavTab.plugins => PluginsScreen(ctrl: ctrl),
         NavTab.player => const SizedBox.shrink(),
@@ -611,7 +614,7 @@ class _DesktopShellState extends State<DesktopShell> {
               ),
               const SizedBox(width: 8),
               Text(
-                'i短剧',
+                '戒不掉',
                 style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w800),
               ),
               const SizedBox(width: 14),
@@ -865,6 +868,7 @@ class _DesktopShellState extends State<DesktopShell> {
       if (ctrl.settings.enableTvbox) (NavTab.tvbox, YMTabGlyph.tvbox, 'TVBox'),
       if (ctrl.comicPlugins.isNotEmpty) (NavTab.comic, YMTabGlyph.comic, '漫画'),
       if (ctrl.novelPlugins.isNotEmpty) (NavTab.novel, YMTabGlyph.novel, '小说'),
+      if (ctrl.settings.showAudiobook && ctrl.audiobookPlugins.isNotEmpty) (NavTab.audiobook, YMTabGlyph.audiobook, '听书'),
       (NavTab.music, YMTabGlyph.music, '音乐'),
       (NavTab.plugins, YMTabGlyph.profile, '我的'),
     ];

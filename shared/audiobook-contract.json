@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "type": "audiobook",
+  "book": {
+    "pluginId": "com.example.audiobook",
+    "id": "book-1",
+    "title": "示例有声书",
+    "author": "作者",
+    "narrator": "主播",
+    "cover": "https://audio.example.com/cover.jpg",
+    "desc": "跨端契约样例",
+    "chapterCount": 2
+  },
+  "chapters": [
+    {"id": "chapter-1", "title": "第一章", "durationMs": 120000, "isVip": false},
+    {"id": "chapter-2", "title": "第二章", "durationMs": 180000, "isVip": false}
+  ],
+  "play": {
+    "bookId": "book-1",
+    "chapterId": "chapter-1",
+    "url": "https://audio.example.com/chapter-1.m4a",
+    "headers": {"Referer": "https://audio.example.com/"},
+    "format": "m4a"
+  }
+}

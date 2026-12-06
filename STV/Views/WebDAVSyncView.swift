@@ -15,7 +15,7 @@ struct WebDAVSyncView: View {
                 DSSection("常用服务快捷填充", separatorInset: 58) {
                     DSRow("坚果云 WebDAV", icon: "cloud", subtitle: "https://dav.jianguoyun.com/dav/") {
                         sync.serverURL = "https://dav.jianguoyun.com/dav/"
-                        if sync.remoteFolder.isEmpty { sync.remoteFolder = "iDuanJu" }
+                        if sync.remoteFolder.isEmpty { sync.remoteFolder = "JieBuDiao" }
                         message = "已填入坚果云地址，请填写注册邮箱与应用密码"
                     }
                     DSRow("Alist / OpenList / NAS", icon: "externaldrive.connected.to.line.below", subtitle: "支持局域网 http:// 与公网 https://") {
@@ -34,7 +34,7 @@ struct WebDAVSyncView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         passwordField
-                        DSTextField("远程目录（默认 iDuanJu）", text: $sync.remoteFolder, icon: "folder")
+                        DSTextField("远程目录（默认 JieBuDiao）", text: $sync.remoteFolder, icon: "folder")
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }

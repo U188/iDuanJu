@@ -3,12 +3,12 @@
 
 .idjplugin = JSON bundle { "manifest": {...}, "files": { "<entry>": "<source>" } } with
 manifest.integrity.files[entry] = "sha256-<base64>" (same hash the app pins at install time).
-Usage: scripts/pack-plugins.py [out_dir]
+Usage: scripts/pack-plugins.py [out_dir] [source_dir]
 """
 import base64, hashlib, json, os, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src_dir = os.path.join(root, "PluginsSrc")
+src_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(root, "PluginsSrc")
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "local-plugins")
 os.makedirs(out_dir, exist_ok=True)
 for name in sorted(os.listdir(src_dir)):

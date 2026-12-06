@@ -510,7 +510,7 @@ struct MusicNowPlayingView: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
-                Text("i短剧 × 译梦 · 黑胶唱机台")
+                Text("戒不掉 × 译梦 · 黑胶唱机台")
                     .font(.system(size: 12.5, weight: .medium))
                     .tracking(1.6)
                     .foregroundStyle(.white.opacity(0.72))

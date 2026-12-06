@@ -120,6 +120,13 @@ final class PluginStore: ObservableObject {
             return PluginRuntime.supportsCapability(rec.id, cap)
         }
     }
+    nonisolated static func audiobookPlugins(capability: String? = nil) -> [InstalledPlugin] {
+        allSnapshot().filter { rec in
+            guard rec.enabled, rec.manifest.type == .audiobook else { return false }
+            guard let cap = capability else { return true }
+            return PluginRuntime.supportsCapability(rec.id, cap)
+        }
+    }
 
     private var indexURL: URL { PluginPaths.root.appendingPathComponent("index.json") }
     private let d = UserDefaults.standard

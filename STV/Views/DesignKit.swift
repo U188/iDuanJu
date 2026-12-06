@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// i短剧 redesign building blocks (ui-redesign/styles.css + video.css). Colours come from STVTheme; every size here
+// 戒不掉 redesign building blocks (ui-redesign/styles.css + video.css). Colours come from STVTheme; every size here
 // is the spec's pt value. Screens compose these instead of styling controls ad hoc.
 // Floating controls (bars, round buttons, capsules) are Liquid Glass through GlassKit; cards, rows and chips inside
 // scrolling content stay plain. Form controls and overlays live in DSControls.swift / DSOverlays.swift.

@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub const HOME_GROUP: &str = "homePrefs";
 pub const TOP_GROUP: &str = "portable";
 /// 桌面能表示的 `portable.homePrefs` 键（`homeFolders` 是集合，单独处理）。
-pub const HOME_KEYS: [&str; 6] =
-    ["showTVBoxTab", "enableCMS", "homeOrder", "homeHidden", "homeAliases", "pinnedSearchSources"];
+pub const HOME_KEYS: [&str; 7] =
+    ["showTVBoxTab", "showAudiobookTab", "enableCMS", "homeOrder", "homeHidden", "homeAliases", "pinnedSearchSources"];
 /// 桌面能表示的 `portable` 顶层标量。
 pub const TOP_KEYS: [&str; 1] = ["adultUnlocked"];
 pub const TOMBSTONES_KEY: &str = "configTombstones";

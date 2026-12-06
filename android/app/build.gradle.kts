@@ -8,6 +8,7 @@ val withPython = providers.gradleProperty("idj.python").orNull == "true"
 if (withPython) apply(plugin = "com.chaquo.python")
 // Android 5.0 (API 21): every bundled library and native .so declares minSdk 21 or lower.
 val MIN_SDK_VERSION = 21
+val isolatedAudiobook = providers.gradleProperty("idjIsolatedQa").orNull == "audiobook"
 
 android {
     // Local color-bar fixture is Debug-only; no sample media is added to a Release artifact.
@@ -16,14 +17,16 @@ android {
     sourceSets.getByName("androidTest").assets.srcDir(layout.buildDirectory.dir("generated/novel-qa-assets"))
     sourceSets.getByName("androidTest").assets.srcDir("../../STVTests/Fixtures")
 
-    namespace = "app.iduanju"
+    namespace = "com.iduanju.jiebudiao"
     compileSdk = 35
     defaultConfig {
-        applicationId = "app.iduanju"
+        applicationId = "com.iduanju.jiebudiao"
         minSdk = MIN_SDK_VERSION
         targetSdk = 35
-        versionCode = 112
-        versionName = "1.0.12-android"
+        // The parallel audiobook QA app needs a visibly higher version so an install cannot be mistaken for the previous build.
+        versionCode = if (isolatedAudiobook) 120 else 113
+        versionName = "1.0.13-android"
+        manifestPlaceholders["appLabel"] = "戒不掉"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Chaquopy requires an explicit ABI list (each one costs about 17 MB): ARM by default, emulators with
         // -Pidj.abis=arm64-v8a,armeabi-v7a,x86_64. Without Python every ABI of the native dependencies is packaged.
@@ -33,6 +36,17 @@ android {
     val envKeystore = System.getenv("ANDROID_KEYSTORE_PATH")
     val hasDistributionKeystore = !envKeystore.isNullOrBlank() || localKeystore.isFile
     signingConfigs {
+        if (isolatedAudiobook) {
+            create("audiobookTest") {
+                storeFile = file(providers.gradleProperty("idjAudiobookKeystore")
+                    .orElse("${System.getProperty("user.home")}/.local/share/iduanju/signing/audiobook-test.jks").get())
+                val password = providers.environmentVariable("IDJ_AUDIOBOOK_KEYSTORE_PASSWORD").orNull
+                    ?: throw GradleException("听书独立测试包需要设置 IDJ_AUDIOBOOK_KEYSTORE_PASSWORD")
+                storePassword = password
+                keyPassword = password
+                keyAlias = "audiobook-test"
+            }
+        }
         create("distribution") {
             if (!envKeystore.isNullOrBlank()) {
                 storeFile = file(envKeystore)
@@ -57,6 +71,12 @@ android {
             when (providers.gradleProperty("idjIsolatedQa").orNull) {
                 "true" -> applicationIdSuffix = ".legadoport"
                 "mac" -> applicationIdSuffix = ".legadoportmac" // separate local signer; preserve existing QA/user apps
+                "audiobook" -> {
+                    applicationIdSuffix = ".audiobooktest"
+                    versionNameSuffix = "-music-fix-r9"
+                    manifestPlaceholders["appLabel"] = "戒不掉·听书测试"
+                    signingConfig = signingConfigs.getByName("audiobookTest")
+                }
             }
         }
     }
@@ -128,6 +148,8 @@ val copySharedLicenses by tasks.registering(Sync::class) {
 }
 tasks.named("preBuild") { dependsOn(copyBundledPlugins, copySharedLicenses, copyTVBoxScripts, copyTVBoxPython) }
 dependencies {
+    // QR login URLs can exceed the old fixed Version 5 encoder's 106-byte capacity.
+    implementation("com.google.zxing:core:3.5.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -162,7 +184,7 @@ dependencies {
     implementation("wang.harlon.quickjs:wrapper-android:3.2.3")
     // Host API of TVBox jars (com.github.catvod.utils.Json and jars compiled against the host's gson)
     implementation("com.google.code.gson:gson:2.11.0")
-    // Android TV 正式端（app.iduanju.ui.tv）：tv-material 1.0.x 与 Compose BOM 2024.12.01（Compose 1.7.6）兼容
+    // Android TV 正式端（com.iduanju.jiebudiao.ui.tv）：tv-material 1.0.x 与 Compose BOM 2024.12.01（Compose 1.7.6）兼容
     implementation("androidx.tv:tv-material:1.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

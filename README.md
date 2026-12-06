@@ -1,4 +1,4 @@
-# i短剧 (iDuanJu)
+# 戒不掉 (iDuanJu)
 
 > **本项目完全免费、开源，禁止任何形式的付费分发 / 售卖。**
 > 本项目以 **GPL-3.0** 协议发布：任何使用、修改、衍生本项目代码的作品，都必须同样以 GPL-3.0 开源并公开完整源代码。
@@ -6,7 +6,7 @@
 
 ## 这是什么
 
-**i短剧** 是一款面向 **iOS / iPadOS（16.0+）**、**Android（8.0+ / 平板）** 与 **PC 桌面端（macOS / Windows，Rust + Flutter）** 的跨端**播放与阅读框架**。
+**戒不掉** 是一款面向 **iOS / iPadOS（16.0+）**、**Android（8.0+ / 平板）** 与 **PC 桌面端（macOS / Windows，Rust + Flutter）** 的跨端**播放与阅读框架**。
 
 > [!IMPORTANT]
 > **App 本身只是一个空壳，不内置任何片源、书源、漫画源或频道，也不附带任何插件。**
@@ -16,6 +16,7 @@
 | --- | --- |
 | 视频 / 短剧插件（`.idjplugin`）、苹果 CMS 采集站 | 首页对应站点板块、搜索来源、详情页与播放器 |
 | 漫画插件（`.idjplugin`） | 首页「漫画」板块、条漫阅读 |
+| 听书插件（`.idjplugin`，Android） | 独立「听书」模块：按插件分页发现、分类与推荐、搜索、章节播放、后台收听与断点续听 |
 | TVBox 配置（单仓 / 多仓） | 底栏「TVBox」页（点播 + 直播） |
 | 本地 `TXT` / `EPUB`、阅读（Legado）书源 | 首页「小说」板块、听书与视频书 |
 | Telegram 公开频道 | 首页「频道」板块 |
@@ -44,12 +45,12 @@
 
 ## 下载
 
-请前往 [Releases 页面](https://github.com/my-name-is-alan/iDuanJu/releases) 下载对应平台的安装包（**在 Assets 中选择，不要下载 Source code**）：
+请前往 [Releases 页面](https://github.com/U188/iDuanJu/releases) 下载对应平台的安装包（**在 Assets 中选择，不要下载 Source code**）：
 
 - **iOS**：未签名 `.ipa`（最低 iOS 16，需巨魔 TrollStore 或自签工具侧载）。
 - **Android**：已签名 `.apk`（位于对应版本的 `*-android` Release，支持应用内检查更新与覆盖安装）。
-- **macOS (Apple Silicon)**：`.dmg` 镜像，拖入「应用程序」即可；首次运行如遇未公证提示，在终端执行一次 `xattr -cr /Applications/i短剧.app`。
-- **Windows (x64)**：绿色便携 `.zip`，解压后直接双击 `iduanju_desktop.exe` 运行。
+- **macOS (Apple Silicon)**：`.dmg` 镜像，拖入「应用程序」即可；首次运行如遇未公证提示，在终端执行一次 `xattr -cr /Applications/戒不掉.app`。
+- **Windows (x64)**：绿色便携 `.zip`，解压后直接双击 `jiebudiao_desktop.exe` 运行。
 
 安装后请在「我的 → 插件 / TVBox 配置 / 小说 / Telegram 频道」中导入你自己的内容。**本仓库与 Releases 均不提供任何插件或源。**
 

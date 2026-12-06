@@ -1,4 +1,4 @@
-# i短剧 (iDuanJu) PC 桌面端（Rust Core + Flutter Desktop）
+# 戒不掉 (iDuanJu) PC 桌面端（Rust Core + Flutter Desktop）
 
 面向 **macOS / Windows / Linux** 的纯净插件驱动桌面影音中心（GPL-3.0，零内置第三方片源，不含小说模块）。
 
@@ -20,7 +20,7 @@
 ### macOS
 ```bash
 ./desktop/scripts/build_macos.sh
-open desktop/build/macos/Build/Products/Release/iduanju_desktop.app
+open desktop/build/macos/Build/Products/Release/jiebudiao_desktop.app
 ```
 
 ### Windows / Linux

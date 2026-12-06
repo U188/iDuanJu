@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iduanju_desktop/core/models.dart';
+import 'package:jiebudiao_desktop/core/models.dart';
 
 void main() {
   test('changedFieldsSince 只包含改动过的字段', () {

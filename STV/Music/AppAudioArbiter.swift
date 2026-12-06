@@ -42,6 +42,7 @@ final class AppAudioArbiter: ObservableObject {
         case video
         case novelTTS
         case novelAudio
+        case audiobook
     }
 
     struct MusicHooks {
