@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.0.12";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PLUGIN_COMPAT_VERSION: &str = "1.6.50";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -94,7 +94,7 @@ struct PluginAudiobookHomeView: View {
         do {
             let result = try await JSAudiobookProvider(pluginID: pluginID).home()
             items = result.items; categories = result.categories
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
         loading = false
     }
 
@@ -104,7 +104,7 @@ struct PluginAudiobookHomeView: View {
             let result = try await JSAudiobookProvider(pluginID: pluginID).detail(id: item.id)
             selected = result.book; chapters = result.chapters
             if chapters.isEmpty { chapters = try await JSAudiobookProvider(pluginID: pluginID).chapters(bookID: item.id, page: 1).chapters }
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func play(_ chapter: PluginAudiobookChapter) async {
@@ -120,7 +120,7 @@ struct PluginAudiobookHomeView: View {
             AppAudioArbiter.shared.claim(.audiobook)
             player?.pause(); player = AVPlayer(playerItem: item); player?.play()
             library.markListened(bookKey: selected.pluginID + ":" + selected.id, chapterID: chapter.id)
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
     }
 }
 
