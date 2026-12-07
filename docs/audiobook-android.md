@@ -45,16 +45,16 @@
 
 ### 多插件示例
 
-`local-plugins/` 下有两个可直接导入的听书源：`audiobook-ximalaya.idjplugin`（喜马拉雅，1.2.0）和 `audiobook-lrts.idjplugin`（懒人听书，1.1.0）。两者均改为 `home()` 不发网络请求，只返回栏目，进入栏目时才加载书籍。同时启用后，「发现」出现两个插件子页面，可点顶部标签或左右滑动切换。旧的历史、收藏及进度按原插件 ID 保留。
+`iDuanJu-plugins/packages/` 下有两个可直接导入的听书源：`audiobook-ximalaya.idjplugin`（喜马拉雅，1.2.0）和 `audiobook-lrts.idjplugin`（懒人听书，1.1.0）。两者均改为 `home()` 不发网络请求，只返回栏目，进入栏目时才加载书籍。同时启用后，「发现」出现两个插件子页面，可点顶部标签或左右滑动切换。旧的历史、收藏及进度按原插件 ID 保留。
 
 两个插件都由插件自己决定分类与分区内容，宿主不内置题材。懒人听书的官方搜索接口需登录，插件改为在真实公开分类列表中按标题/作者/主播筛选，不使用登录接口、不伪造结果。
 
-插件源码与回归脚本在 `PluginsSrc/audiobook-{ximalaya,lrts}/`：
+插件源码与回归脚本在 `iDuanJu-plugins/sources/audiobook-{ximalaya,lrts}/`：
 
 ```sh
-node --test PluginsSrc/audiobook-ximalaya/main.test.mjs
-node --test PluginsSrc/audiobook-lrts/main.test.mjs
-python3 scripts/pack-plugins.py
+node --test iDuanJu-plugins/sources/audiobook-ximalaya/main.test.mjs
+node --test iDuanJu-plugins/sources/audiobook-lrts/main.test.mjs
+python3 ../iDuanJu-plugins/tools/pack-plugins.py
 ```
 
 2026-12-04 实网验证：懒人听书插件 `home()` 返回 10 个分类和 4 个各有 10 本书的分区；`category(t-11)` 20 本；搜索「玄幻」命中真实书籍；《天医凤九》目录 20 章且可继续分页；首章取链后 Range 请求返回 HTTP 206 / 1024 字节。未做设备安装或界面操作验证。已有用户只需导入新插件，无需更新 APK。

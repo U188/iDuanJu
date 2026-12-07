@@ -21,7 +21,7 @@ node --test examples/plugins/wandu-quark/main.test.mjs
 打包：
 
 ```bash
-python3 scripts/pack-plugins.py /tmp/wandu-quark-output /tmp/wandu-quark-source
+python3 /home/ubuntu/iDuanJu-plugins/tools/pack-plugins.py /tmp/wandu-quark-output /tmp/wandu-quark-source
 ```
 
 其中 `/tmp/wandu-quark-source/wandu-quark/` 放置本目录的 `manifest.json` 和 `main.js`。生成的 `.idjplugin` 可在 App 的插件管理中导入。

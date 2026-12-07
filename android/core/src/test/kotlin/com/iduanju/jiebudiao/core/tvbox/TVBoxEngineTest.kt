@@ -72,7 +72,7 @@ class TVBoxEngineTest {
         net = TVBoxNet(tmp.newFolder("local")) { server.port }
         val store = HashMap<String, String>()
         val storage = object : ScriptStorage { override fun get(ns: String, k: String) = store["$ns|$k"]; override fun set(ns: String, k: String, v: String) { store["$ns|$k"] = v }; override fun delete(ns: String, k: String) { store.remove("$ns|$k") } }
-        engine = TVBoxEngine(net, TVBoxPlatform({ GraalJsEngine() }, null, jar, { r -> sniffed += r; SniffResult("https://sniff.example/v.m3u8", mapOf("Referer" to r.url)) }, { javaClass.getResource("/js/$it")?.readText() }, storage), TVBoxCache(tmp.newFolder("cache")), tmp.newFolder("scripts"), tmp.newFolder("epg"))
+        engine = TVBoxEngine(net, TVBoxPlatform({ GraalJsEngine() }, null, jar, { r -> sniffed += r; SniffResult("https://sniff.example/v.m3u8", mapOf("Referer" to r.url)) }, { javaClass.getResource("/tvbox/js/$it")?.readText() }, storage), TVBoxCache(tmp.newFolder("cache")), tmp.newFolder("scripts"), tmp.newFolder("epg"))
     }
 
     @After fun stop() { engine.shutdown(); server.shutdown() }
@@ -191,7 +191,7 @@ class TVBoxEngineTest {
         engine.setRepos(listOf(RepoRuntime("r", "仓", c, true, false)), "r")
         // the engine's own port is the only loopback target scripts may reach
         net = TVBoxNet(java.io.File(tmp.root, "local")) { engine.runningPort }
-        val e = TVBoxEngine(net, TVBoxPlatform({ GraalJsEngine() }, null, null, { throw IOException() }, { javaClass.getResource("/js/$it")?.readText() }, object : ScriptStorage { override fun get(ns: String, k: String): String? = null; override fun set(ns: String, k: String, v: String) {}; override fun delete(ns: String, k: String) {} }), TVBoxCache(tmp.newFolder("cache2")), tmp.newFolder("scripts2"), tmp.newFolder("epg2"))
+        val e = TVBoxEngine(net, TVBoxPlatform({ GraalJsEngine() }, null, null, { throw IOException() }, { javaClass.getResource("/tvbox/js/$it")?.readText() }, object : ScriptStorage { override fun get(ns: String, k: String): String? = null; override fun set(ns: String, k: String, v: String) {}; override fun delete(ns: String, k: String) {} }), TVBoxCache(tmp.newFolder("cache2")), tmp.newFolder("scripts2"), tmp.newFolder("epg2"))
         engine.shutdown(); engine = e
         e.setRepos(listOf(RepoRuntime("r", "仓", c, true, false)), "r")
         assertEquals("本地", e.home(TVBoxConfig.siteUid("r", "l")).toList().last().value.categories.single().name)

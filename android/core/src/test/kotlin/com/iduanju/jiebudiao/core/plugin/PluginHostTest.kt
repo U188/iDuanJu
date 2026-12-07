@@ -48,20 +48,19 @@ class PluginHostTest {
             ?.listFiles { f -> f.name.endsWith(".idjplugin") }.orEmpty()
         assertEquals("STV/Resources/Plugins must not contain bundled third-party plugins", 0, bundledFiles.size)
 
-        // Every external packed plugin in local-plugins/ must parse + validate, including hongguo v2
-        val localFiles = File("../../local-plugins").takeIf { it.isDirectory }
-            ?.listFiles { f -> f.name.endsWith(".idjplugin") }.orEmpty()
-        assertTrue("expected packed plugins in local-plugins/", localFiles.isNotEmpty())
-        var foundHongguo = false
-        val foundMusic = HashSet<String>()
-        val foundPureComics = HashSet<String>()
+        // External packages live in a separate repository and are opt-in for application tests.
+        val pluginRepo = System.getenv("IDJ_PLUGIN_REPO")
+        org.junit.Assume.assumeTrue("external plugin repository is not configured; set IDJ_PLUGIN_REPO", !pluginRepo.isNullOrBlank())
+        val localDir = File(pluginRepo!!, "packages")
+        org.junit.Assume.assumeTrue("IDJ_PLUGIN_REPO/packages contains no packed plugins", localDir.isDirectory)
+        val localFiles = localDir.listFiles { f -> f.name.endsWith(".idjplugin") }.orEmpty()
+        org.junit.Assume.assumeTrue("IDJ_PLUGIN_REPO/packages contains no packed plugins", localFiles.isNotEmpty())
         val foundNovels = HashSet<String>()
         localFiles.forEach { f ->
             val pb = PluginBundle.parse(f.readText())
             assertEquals("manifest problems in ${f.name}", emptyList<String>(), pb.manifest.problems())
             PluginGlue.script(pb.source)
             if (pb.manifest.id == "com.iduanju.hongguo") {
-                foundHongguo = true
                 assertFalse(pb.manifest.adult)
                 assertEquals(PluginType.shortdrama, pb.manifest.type)
                 assertTrue(pb.manifest.login)
@@ -75,7 +74,6 @@ class PluginHostTest {
                 )
                 assertTrue("missing caps: ${requiredCaps - pb.manifest.capabilities}", pb.manifest.capabilities.containsAll(requiredCaps))
             } else if (pb.manifest.type == PluginType.music) {
-                foundMusic += pb.manifest.id
                 assertFalse(pb.manifest.adult)
                 assertTrue(pb.manifest.capabilities.containsAll(setOf("play", "search", "charts", "lyrics")))
             } else if (pb.manifest.type == PluginType.novel) {
@@ -87,18 +85,11 @@ class PluginHostTest {
                     pb.manifest.capabilities.containsAll(setOf("detail", "chapters", "content")),
                 )
             } else if (pb.manifest.id in setOf("com.iduanju.comic.baozimh", "com.iduanju.comic.mangadex")) {
-                foundPureComics += pb.manifest.id
                 assertFalse(pb.manifest.adult)
                 assertEquals(PluginType.comic, pb.manifest.type)
             }
         }
-        assertTrue("local-plugins/hongguo.idjplugin must be present", foundHongguo)
-        assertEquals(
-            setOf("com.iduanju.music.netease", "com.iduanju.music.qq", "com.iduanju.music.kugou", "com.iduanju.music.qishui", "com.iduanju.music.catalog"),
-            foundMusic,
-        )
-        assertEquals(setOf("com.iduanju.comic.baozimh", "com.iduanju.comic.mangadex"), foundPureComics)
-        // local-plugins/ 是 .gitignore 的本地目录：有小说插件就按 §6.6 校验，没有也不算失败。
+        // The external repository can publish any reviewed subset; every package present above was validated.
         if (foundNovels.isNotEmpty()) {
             assertTrue(
                 "unexpected novel packs: $foundNovels",
@@ -280,5 +271,63 @@ class PluginHostTest {
         assertEquals("https://cdn.example.net/v1.m3u8", b3.url)
         assertEquals("hls", b3.format)
         assertEquals("视频1", b3.caption)
+    }
+
+    @Test fun dynamicDomainPermissionHookUpdatesPolicyWithoutPassivePrompt() {
+        assertEquals("*.911bl2026.xyz", DomainRule.suggestedWildcard("api.911bl2026.xyz"))
+        assertEquals("*.example.com.cn", DomainRule.suggestedWildcard("img.example.com.cn"))
+        assertNull(DomainRule.suggestedWildcard("demo.pages.dev"))
+        assertEquals("*.demo.pages.dev", DomainRule.suggestedWildcard("api.demo.pages.dev"))
+        assertNull(DomainRule.suggestedWildcard("127.0.0.1"))
+
+        val h = host()
+        h.fixture = { _, u ->
+            if (u == "https://www.example.com/jump") {
+                Triple(302, mapOf("location" to "https://redir.mirror2026.xyz/final"), ByteArray(0))
+            } else {
+                Triple(200, mapOf("content-type" to "text/plain"), "ok:$u".toByteArray())
+            }
+        }
+        val asked = mutableListOf<String>()
+        h.onDomainPermissionRequired = { reqHost ->
+            asked += reqHost
+            if (reqHost.endsWith("mirror2026.xyz")) {
+                h.addExtraDomain("*.mirror2026.xyz")
+                true
+            } else {
+                false
+            }
+        }
+
+        // Passive http.allowed must NOT prompt
+        assertEquals("false", h.handle("http.allowed", JSONObject().put("url", "https://api.mirror2026.xyz/a").toString()))
+        assertTrue(asked.isEmpty())
+
+        // Direct request prompts once, grants *.mirror2026.xyz, and succeeds immediately
+        val r1 = JSONObject(h.handle("http.request", JSONObject().put("url", "https://api.mirror2026.xyz/a").toString())!!)
+        assertEquals("ok:https://api.mirror2026.xyz/a", r1.getString("body"))
+        assertEquals(listOf("api.mirror2026.xyz"), asked)
+        assertEquals("true", h.handle("http.allowed", JSONObject().put("url", "https://img.mirror2026.xyz/b").toString()))
+
+        // 302 redirect to sibling subdomain succeeds without another prompt
+        val r2 = JSONObject(h.handle("http.request", JSONObject().put("url", "https://www.example.com/jump").toString())!!)
+        assertEquals("ok:https://redir.mirror2026.xyz/final", r2.getString("body"))
+        assertEquals(1, asked.size)
+
+        // Denied host throws E_PERMISSION; IP literal never prompts
+        try {
+            h.handle("http.request", JSONObject().put("url", "https://denied.test/x").toString())
+            fail()
+        } catch (e: PluginException) {
+            assertEquals("E_PERMISSION", e.code)
+        }
+        assertEquals(listOf("api.mirror2026.xyz", "denied.test"), asked)
+        try {
+            h.handle("http.request", JSONObject().put("url", "https://127.0.0.1/").toString())
+            fail()
+        } catch (e: PluginException) {
+            assertEquals("E_PERMISSION", e.code)
+        }
+        assertEquals(2, asked.size)
     }
 }

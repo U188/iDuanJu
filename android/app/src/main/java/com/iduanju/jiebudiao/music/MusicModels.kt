@@ -279,7 +279,12 @@ data class MusicAlternative(
     val headers: Map<String, String> = emptyMap(),
     val providerLabel: String = "",
     val automaticMatch: Boolean = false,
-)
+    val sourceLabel: String = "",
+    val lxSourceId: String? = null,
+) {
+    val displaySourceName: String
+        get() = sourceLabel.ifBlank { track.sourceDisplayLabel.ifBlank { source.fullName } }
+}
 
 data class MusicNASConfig(
     val id: String,

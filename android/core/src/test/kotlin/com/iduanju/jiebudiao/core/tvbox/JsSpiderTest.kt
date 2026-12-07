@@ -30,7 +30,7 @@ class JsSpiderTest {
         override fun set(ns: String, k: String, v: String) { stored["$ns|$k"] = v }
         override fun delete(ns: String, k: String) { stored.remove("$ns|$k") }
     }
-    private fun asset(name: String) = javaClass.getResource("/js/$name")?.readText()
+    private fun asset(name: String) = javaClass.getResource("/tvbox/js/$name")?.readText()
 
     private fun spider(source: String, ext: String = "", api: String = "https://s.example/js/site.js"): JsSpider {
         files[api] = source

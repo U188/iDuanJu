@@ -8,7 +8,7 @@
 | 层 | 改动 | 验证 |
 | :--- | :--- | :--- |
 | 规范 | `docs/plugins/SPEC_ZH.md` §2/§3 增加 `type: "novel"`，新增 **§6.6 小说插件标准导出接口**（必需 `detail`+`chapters`+`content`；可选发现/检索、`contentBatch`、`reviews`、`paragraphComments`、`audioPlay`；账号 `accountBookshelf`/`accountSetBookshelf`/`accountReportNovelProgress`），并写清章节排序、正文段落、只读评论、缓存与"不导出 TXT/EPUB"边界 | 文档评审 |
-| 参考插件 | `PluginsSrc/wikisource/`（维基文库，公有领域）：`home/category/search/suggestions/detail/chapters/content`，目录按 `<书名>/第00X回` 子页面分章，正文按章单独拉取 | 用临时 Node 探针（同款 `host.http` 语义 + 仅覆盖该插件用到的选择器的 HTML 桩）连真实 MediaWiki API 跑通：紅樓夢 目录 120 章、第 001 回 38 段；`scripts/pack-plugins.py` 产出 `local-plugins/wikisource.idjplugin`，iOS/Android 的 local-plugins 校验测试通过 |
+| 参考插件 | `iDuanJu-plugins/sources/wikisource/`（维基文库，公有领域）：`home/category/search/suggestions/detail/chapters/content`，目录按 `<书名>/第00X回` 子页面分章，正文按章单独拉取 | 用临时 Node 探针（同款 `host.http` 语义 + 仅覆盖该插件用到的选择器的 HTML 桩）连真实 MediaWiki API 跑通：紅樓夢 目录 120 章、第 001 回 38 段；`../iDuanJu-plugins/tools/pack-plugins.py` 产出 `iDuanJu-plugins/packages/wikisource.idjplugin`，iOS/Android 的外部插件仓库验收测试通过 |
 | PC（屏幕，含只读评论/听书/插图/缓存） | 新增 `desktop/lib/screens/novel_screen.dart`：左侧「最近阅读」书架（本地行 = `pluginId + bookId` + 阅读章节）、中间分组/分类 + 书目网格 + 搜索、右侧详情/目录、全屏正文阅读（上一章/下一章、滚动复位）；`NavTab.novel` + 新 `novel` 图标，仅在装了小说插件时出现 | 右栏「目录 / 书评」切换、阅读器逐段段评（点段落 → 侧栏只读评论）、**听书条**（`novel.audio` + media_kit，进度/音色）、**插图渲染**、**宽屏双栏**（≥1180px 按字数均衡分栏）、**章节缓存 + 清理**（`data_dir/novels`，`novel.clear_cache`）；`flutter analyze` 0 issue，`flutter test` 5/5 |
 | PC Rust Core | `models.rs` 增加 `PluginType::Novel` + 全套小说模型；`security.rs` 按类型校验必需能力；新增 `novel.rs`（`novel.home/category/search/detail/chapters/content/reviews/paragraph_comments/audio/bookshelf/set_bookshelf/report_progress` 12 个 RPC，含封面/插图代理、播放地址 SSRF 校验、`ok:false` 不当成功） | `cargo test`：新增 `test_idj1_novel_plugin_end_to_end`（安装→发现→搜索→详情→目录→正文→书评→段评→云端书架→上报进度，并断言缺 `chapters` 的 manifest 被拒）+ `novel::tests` 3 项映射单测 |
 | iOS（发现 + 详情 + 听书 + 阅读器） | `PluginNovelViews.swift`：`PluginNovelBrowseView`（插件选择、分组/分类、书目、搜索、云端书架待加入条）、`PluginNovelDetailView`（详情、目录、只读书评/段评、加入书架并开读）、`ReviewsSheet`、`PluginNovelAudioView`、`PluginNovelImageView`（`idjimg://` 插图）；`NovelReader` 新增「段评」面板（段评/书评切换）与插件插图分支；`NovelViews` 书架分组 chips（`pluginGroup`）与 pinned/sortOrder 排序；`NovelSearchView` 并行搜索插件书源并单列分区；quick strip 新增「插件书源」入口 | `xcodebuild build` 通过；`PluginNovelTests` **8 项**通过（新增置顶/排序/分组用例） |
@@ -28,7 +28,7 @@
 
 - 默认 `java` 是 JDK 27，Gradle 8.11.1 拒绝启动；Android 验证统一用 `JAVA_HOME=/opt/homebrew/opt/openjdk@21`。
 - `PluginHostTest.loginUrlCookieShareAndSessionPersistence` 在**纯净 HEAD**（`git worktree` 对照）上同样失败：`private_only` Cookie 被转发到 `api.example.com`。与本切片无关，未在本轮修复，留作独立问题。
-- `PluginsSrc/`、`local-plugins/` 被 `.gitignore`（第三方源不进仓库）。参考插件因此镜像一份到 `examples/plugins/novel-wikisource/` 供审阅；打包仍从 `PluginsSrc/wikisource/` 生成，两份需同步。
+- 第三方插件源和包完全位于独立的 `iDuanJu-plugins` 仓库。应用仓库只保留 `examples/plugins/novel-wikisource/` 等审阅用示例；打包从独立仓库的 `sources/` 生成 `packages/`。
 - `desktop/rust/target/release/libidj_core.dylib` 若早于 `APP_VERSION` 变更（例如仍是 1.0.4），`flutter test` 的 FFI 用例会报 `appVersion` 不一致——先 `cargo build --release` 再跑测试。
 
 ## 4. 剩余阶段（UI 与产物）
@@ -85,8 +85,8 @@
 ## 6. 自测命令
 
 ```bash
-# 打包（同时重算 integrity；iOS/Android 的 local-plugins 测试会逐个校验 manifest + 导出）
-python3 scripts/pack-plugins.py
+# 打包（同时重算 integrity；设置 IDJ_PLUGIN_REPO 后各端测试会逐个校验 manifest + 导出）
+python3 ../iDuanJu-plugins/tools/pack-plugins.py
 
 # PC：后端 + 桌面壳（Flutter 侧需先有 release dylib）
 cd desktop/rust && cargo build --release && cargo test

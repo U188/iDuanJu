@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** shared/tvbox/cases.json: the behaviour both platforms agree on. Every section of the file must be covered here. */
 class TVBoxCasesTest {
-    private val cases = JSONObject(javaClass.getResource("/cases.json")!!.readText())
+    private val cases = JSONObject(javaClass.getResource("/tvbox/cases.json")!!.readText())
     private val covered = HashSet<String>()
 
     private fun each(section: String, run: (JSONObject) -> Unit) {

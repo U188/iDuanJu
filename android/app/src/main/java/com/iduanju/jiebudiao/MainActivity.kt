@@ -23,6 +23,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         incomingRoute.value = intent?.getStringExtra("route")
+        if (com.iduanju.jiebudiao.ui.tv.TvModePrefs.shouldRedirectToTv(this, intent)) {
+            com.iduanju.jiebudiao.ui.tv.TvModePrefs.openTvActivity(this)
+            return
+        }
         enableEdgeToEdge()
         if(BuildConfig.DEBUG) {
             com.iduanju.jiebudiao.ui.UiEvidence.keepChrome=intent?.getBooleanExtra("qaKeepChrome",false) ?: false

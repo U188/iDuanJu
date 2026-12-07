@@ -23,4 +23,26 @@ final class PluginAudiobookTests: XCTestCase {
         XCTAssertEqual(manifest.type.requiredCapabilities, ["detail", "chapters", "play"])
         XCTAssertTrue(manifest.problems().isEmpty)
     }
+
+    func testFavoriteRemovalTombstonePreventsResurrection() {
+        var removed = PluginAudiobookLibraryState()
+        removed.deletedFavorites = ["book": 20]
+        var stale = PluginAudiobookLibraryState()
+        stale.favorites = ["book": 10]
+
+        removed.merge(stale)
+        XCTAssertNil(removed.favorites["book"])
+
+        var reAdded = PluginAudiobookLibraryState()
+        reAdded.favorites = ["book": 30]
+        removed.merge(reAdded)
+        XCTAssertEqual(removed.favorites["book"], 30)
+    }
+
+    func testAudiobookStateDecodesLegacyBackupWithoutFavoriteTombstones() throws {
+        let legacy = #"{"history":[],"favorites":{"book":10},"listened":{},"deleted":{},"clearedAt":0}"#.data(using: .utf8)!
+        let state = try JSONDecoder().decode(PluginAudiobookLibraryState.self, from: legacy)
+        XCTAssertNil(state.deletedFavorites)
+        XCTAssertEqual(state.favorites["book"], 10)
+    }
 }

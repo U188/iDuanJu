@@ -8,7 +8,7 @@ class LegadoMediaPortTest {
  @After fun cleanup(){NovelSources.fixture=null;NetGuard.resolverOverride=null;LegadoWebView.backstage=null}
  @Test fun sharedAudioVideoCatalogDetailTocAndRawMediaContract(){
   NetGuard.resolverOverride={listOf("8.8.8.8")}
-  val cases=JSONArray(javaClass.getResource("/media-cases.json")!!.readText())
+  val cases=JSONArray(javaClass.getResource("/legado-port/media-cases.json")!!.readText())
   for(i in 0 until cases.length()){
    val c=cases.getJSONObject(i);val s=NovelSources.import(c.getJSONObject("source").toString()).single();assertTrue(s.isMedia)
    NovelSources.fixture={url->when{url.endsWith("catalog")->c.getString("catalog");url.endsWith("book")->c.getString("detail");url.endsWith("toc")->c.getString("toc");else->c.getString("chapter")}}
@@ -29,7 +29,7 @@ class LegadoMediaPortTest {
   NetGuard.resolverOverride={listOf("8.8.8.8")}
   val report=NovelSources.importReport("""{"bookSourceUrl":"https://example.org","bookSourceType":4,"ruleContent":{"webJs":"document.title"}}""")
   assertEquals(1,report.sources.size);assertEquals(0,report.unsupported)
-  val cases=JSONArray(javaClass.getResource("/webview-media-cases.json")!!.readText())
+  val cases=JSONArray(javaClass.getResource("/legado-port/webview-media-cases.json")!!.readText())
   for(i in 0 until cases.length()){
    val c=cases.getJSONObject(i);val e=c.getJSONObject("expect");val s=NovelSources.import(c.getJSONObject("source").toString()).single()
    var seen:BackstageRequest?=null
@@ -72,7 +72,7 @@ class LegadoMediaPortTest {
  @Test fun standalonePublicDemoConfigsNeedNoFixtureServer(){
   NetGuard.resolverOverride={listOf("8.8.8.8")};NovelSources.fixture={error("Static catalog must not contact fixture network")}
   for(folder in listOf("audio-static-public","video-static-public")){
-   val s=NovelSources.import(javaClass.getResource("/$folder/sources.json")!!.readText()).single()
+   val s=NovelSources.import(javaClass.getResource("/legado-port/$folder/sources.json")!!.readText()).single()
    val hit=NovelSources.search(s,"",category=NovelSources.categories(s).first()).single();val detail=NovelSources.details(s,hit.url)
    val media=LegadoMedia.resolve(s,detail.chapters.single(),hit.url)
    assertTrue(media.url.startsWith("https://"));assertEquals(s.json.getInt("bookSourceType"),media.sourceType)
@@ -81,7 +81,7 @@ class LegadoMediaPortTest {
 
  @Test fun identityMediaRulesNeverDownloadTheWholeRecording(){
   NetGuard.resolverOverride={listOf("8.8.8.8")};NovelSources.fixture={error("Identity rule must not fetch media bytes")}
-  val cases=JSONArray(javaClass.getResource("/media-identity-cases.json")!!.readText())
+  val cases=JSONArray(javaClass.getResource("/legado-port/media-identity-cases.json")!!.readText())
   for(i in 0 until cases.length()) { val c=cases.getJSONObject(i);val raw=JSONObject().put("bookSourceUrl","https://media.example.org").put("bookSourceType",1).put("ruleContent",JSONObject().put("content",c.getString("rule")));val s=NovelSources.import(raw.toString()).single();assertEquals(c.getString("url"),LegadoMedia.resolve(s,NovelChapter("episode",c.getString("url"))).url) }
  }
  @Test fun missingNonVolumeChapterURLUsesTocBaseLikeUpstream(){
@@ -90,7 +90,7 @@ class LegadoMediaPortTest {
   assertEquals("https://example.org/episode",NovelSources.details(s,"https://example.org/episode").chapters.single().url)
  }
  @Test fun jsonResultKeepsPropertiesAndUpstreamStringCoercion(){
-  val source=NovelSources.import("""{"bookSourceUrl":"https://example.org"}""").single();val cases=JSONArray(javaClass.getResource("/json-result-coercion-cases.json")!!.readText())
+  val source=NovelSources.import("""{"bookSourceUrl":"https://example.org"}""").single();val cases=JSONArray(javaClass.getResource("/legado-port/json-result-coercion-cases.json")!!.readText())
   for(i in 0 until cases.length()){val c=cases.getJSONObject(i);assertEquals(c.getString("expected"),NovelScript(source,source.id).eval(c.getString("script"),c.get("input")))}
  }
 }

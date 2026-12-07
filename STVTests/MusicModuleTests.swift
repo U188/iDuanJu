@@ -189,17 +189,26 @@ final class MusicModuleTests: XCTestCase {
     @MainActor
     func testHomeFeatureTabsCanBeToggledAndRestored() {
         let gate = SourceGate.shared
-        let orig = (gate.showChannelsTab, gate.showMangaTab, gate.showNovelTab, gate.showMusicTab, gate.showTVBoxTab, gate.enableCMS)
+        let orig = (gate.showChannelsTab, gate.showMangaTab, gate.showNovelTab, gate.showAudiobookTab, gate.showMusicTab, gate.showTVBoxTab, gate.enableCMS)
         defer {
             gate.setShowChannelsTab(orig.0)
             gate.setShowMangaTab(orig.1)
             gate.setShowNovelTab(orig.2)
-            gate.setShowMusicTab(orig.3)
-            gate.setShowTVBoxTab(orig.4)
-            gate.setEnableCMS(orig.5)
+            gate.setShowAudiobookTab(orig.3)
+            gate.setShowMusicTab(orig.4)
+            gate.setShowTVBoxTab(orig.5)
+            gate.setEnableCMS(orig.6)
         }
         // Music now lives in the bottom TabBar (not Home's top strip).
         XCTAssertFalse(HomeSource.defaultAll.contains { $0.label == "音乐" })
+
+        gate.setShowAudiobookTab(false)
+        XCTAssertFalse(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab,
+                                                showAudiobook: gate.showAudiobookTab).contains { $0.id == RootTabView.audiobookTabId })
+        gate.setShowAudiobookTab(true)
+        XCTAssertTrue(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab,
+                                               showAudiobook: gate.showAudiobookTab).contains { $0.id == RootTabView.audiobookTabId })
+        gate.setShowAudiobookTab(false)
 
         // TVBox & CMS are opt-in and default OFF
         gate.setShowTVBoxTab(false)
@@ -213,15 +222,15 @@ final class MusicModuleTests: XCTestCase {
         XCTAssertTrue(HomeSource.defaultAll.contains(.manga))
 
         gate.setShowMusicTab(false)
-        XCTAssertEqual(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab).count, 3)
-        XCTAssertFalse(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab).contains { $0.id == RootTabView.musicTabId })
-        XCTAssertFalse(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab).contains { $0.id == RootTabView.tvboxTabId })
+        XCTAssertEqual(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).count, 3)
+        XCTAssertFalse(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).contains { $0.id == RootTabView.musicTabId })
+        XCTAssertFalse(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).contains { $0.id == RootTabView.tvboxTabId })
         gate.setShowMusicTab(true)
-        XCTAssertEqual(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab).count, 4)
-        XCTAssertTrue(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab).contains { $0.id == RootTabView.musicTabId })
+        XCTAssertEqual(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).count, 4)
+        XCTAssertTrue(RootTabView.visibleItems(showTVBox: false, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).contains { $0.id == RootTabView.musicTabId })
         gate.setShowTVBoxTab(true)
-        XCTAssertEqual(RootTabView.visibleItems(showTVBox: true, showMusic: gate.showMusicTab).count, 5)
-        XCTAssertTrue(RootTabView.visibleItems(showTVBox: true, showMusic: gate.showMusicTab).contains { $0.id == RootTabView.tvboxTabId })
+        XCTAssertEqual(RootTabView.visibleItems(showTVBox: true, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).count, 5)
+        XCTAssertTrue(RootTabView.visibleItems(showTVBox: true, showMusic: gate.showMusicTab, showAudiobook: gate.showAudiobookTab).contains { $0.id == RootTabView.tvboxTabId })
 
         // Verify direct no-proxy configuration (zero HTTP/HTTPS/SOCKS system proxy).
         let proxyDict = MusicDirectNet.session.configuration.connectionProxyDictionary

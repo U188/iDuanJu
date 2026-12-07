@@ -38,6 +38,7 @@ struct PluginAudiobookLibraryState: Codable, Hashable {
     var favorites: [String: Int64] = [:]
     var listened: [String: [String: Int64]] = [:]
     var deleted: [String: Int64] = [:]
+    var deletedFavorites: [String: Int64]? = nil
     var clearedAt: Int64 = 0
 
     mutating func merge(_ other: PluginAudiobookLibraryState) {
@@ -52,7 +53,11 @@ struct PluginAudiobookLibraryState: Codable, Hashable {
             for (chapter, timestamp) in chapters { heard[book, default: [:]][chapter] = max(heard[book, default: [:]][chapter] ?? 0, timestamp) }
         }
         history = rows.values.sorted { $0.updatedAtMs > $1.updatedAtMs }.prefix(100).map { $0 }
-        favorites = favorites.merging(other.favorites) { max($0, $1) }
+        let favoriteDeletes = (deletedFavorites ?? [:]).merging(other.deletedFavorites ?? [:]) { max($0, $1) }
+        var favoriteRows = favorites.merging(other.favorites) { max($0, $1) }
+        favoriteRows = favoriteRows.filter { key, timestamp in timestamp > max(cutoff, favoriteDeletes[key] ?? 0) }
+        favorites = favoriteRows
+        deletedFavorites = favoriteDeletes.isEmpty ? nil : favoriteDeletes
         listened = heard
         self.deleted = deleted
         clearedAt = cutoff
@@ -195,8 +200,13 @@ final class PluginAudiobookStore: ObservableObject {
 
     func toggleFavorite(bookKey: String) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        if state.favorites[bookKey] != nil { state.favorites.removeValue(forKey: bookKey); state.deleted[bookKey] = now }
-        else { state.favorites[bookKey] = now }
+        if state.favorites[bookKey] != nil {
+            let removedAt = max(now, (state.favorites[bookKey] ?? 0) + 1)
+            state.favorites.removeValue(forKey: bookKey)
+            state.deletedFavorites = (state.deletedFavorites ?? [:]).merging([bookKey: removedAt]) { max($0, $1) }
+        } else {
+            state.favorites[bookKey] = max(now, (state.deletedFavorites?[bookKey] ?? 0) + 1)
+        }
         save()
     }
 }

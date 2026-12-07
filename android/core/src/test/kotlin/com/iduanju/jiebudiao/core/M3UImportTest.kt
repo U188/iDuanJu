@@ -7,7 +7,7 @@ import org.junit.Assert.*
 
 /** Native M3U import must accept, name and reject exactly like scripts/source-compat/m3u_to_idj.py (shared cases). */
 class M3UImportTest {
-    private val cases = JSONObject(javaClass.getResource("/m3u-cases.json")!!.readText())
+    private val cases = JSONObject(javaClass.getResource("/legado-port/m3u-cases.json")!!.readText())
 
     @Test fun channelsDomainsAndMainJsMatchTheReviewedScript() {
         val accept = cases.getJSONArray("accept")

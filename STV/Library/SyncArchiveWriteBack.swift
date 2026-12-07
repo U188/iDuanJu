@@ -81,9 +81,16 @@ extension SyncArchiveDoc {
                                         orders: [remote?.tgChannels?.map { $0.username.lowercased() }, local?.tgChannels?.map { $0.username.lowercased() }])
         portable.pluginBundles = mergedBundles(sides)
         portable.homePrefs = mergedHomePrefs(sides) ?? portable.homePrefs
+        portable.audiobook = mergedAudiobook(remote?.audiobook, local?.audiobook)
         applyScalars(sides.merged.groups[GroupName.portable]?.values ?? [:], to: &portable)
         portable.configTombstones = sides.merged.tombstones.isEmpty ? nil : sides.merged.tombstones
         return portable
+    }
+
+    private static func mergedAudiobook(_ remote: PluginAudiobookLibraryState?, _ local: PluginAudiobookLibraryState?) -> PluginAudiobookLibraryState? {
+        guard var merged = remote ?? local else { return nil }
+        if let local, remote != nil { merged.merge(local) }
+        return merged
     }
 
     private static func mergedBundles(_ sides: Sides) -> [AppBackup.PortableData.PluginBundleItem]? {

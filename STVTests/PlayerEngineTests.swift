@@ -28,6 +28,24 @@ final class PlayerEngineTests: XCTestCase {
         XCTAssertNotNil(h["User-Agent"])
         let l = MPVPlayerEngine.headers([:], for: URL(string: "http://127.0.0.1:1/a.mp4")!)
         XCTAssertNil(l["Cookie"])
+        // Lowercase headers are normalized without duplicating User-Agent/Referer or forwarding hop-by-hop headers.
+        let lower = MPVPlayerEngine.headers(
+            ["user-agent": "CustomUA/1.0", "referer": "https://ref.example/", "host": "evil.example", "accept-encoding": "gzip", "X-Token": "abc"],
+            for: URL(string: "https://cdn.example.com/b.mp4")!
+        )
+        XCTAssertEqual(lower["User-Agent"], "CustomUA/1.0")
+        XCTAssertEqual(lower["Referer"], "https://ref.example/")
+        XCTAssertNil(lower["host"])
+        XCTAssertNil(lower["accept-encoding"])
+        XCTAssertEqual(MPVPlayerEngine.headerFields(lower), "X-Token: abc")
+    }
+
+    @MainActor
+    func testFailureTextDoesNotAppendZeroToMPVFailure() {
+        let text = PlaybackCoordinator.failureText(MPVPlayerEngine.Failure.engine("MPV 播放错误：unrecognized file format (-17)"))
+        XCTAssertEqual(text, "MPV 播放错误：unrecognized file format (-17)")
+        let netText = PlaybackCoordinator.failureText(URLError(.cannotConnectToHost))
+        XCTAssertEqual(netText, "片源服务器连接失败（-1004）")
     }
 
     func testLabels() {
@@ -85,6 +103,29 @@ final class PlayerEngineTests: XCTestCase {
         XCTAssertEqual(try c(hinted.url, hinted), .hls)
         XCTAssertEqual(try c("https://v.example/live/1", HGStream(url: "https://v.example/live/1", key: "", kind: .mp4Clear)), .unknown)
         XCTAssertEqual(try c("https://v.example/x", HGStream(url: "https://v.example/x", key: "", kind: .hls)), .hls)
+        // Hongguo CDN URLs carry `mime_type=video_mp4` in query without `.mp4` path extension.
+        XCTAssertEqual(try c("https://v3-vod.hongguoduanju.com/abc123?mime_type=video_mp4&br=1200"), .mp4)
+    }
+
+    func testTVBoxStreamFormatPrefersExplicitContainerOverBoilerplateSpiderHint() {
+        // Explicit path extensions win over generic spider boilerplate formats.
+        let mkv = TVBoxEngine.resolveStreamFormat(url: "https://cdn.example.com/movie.mkv?token=1", spiderFormat: "application/x-mpegURL")
+        XCTAssertFalse(mkv.hls)
+        XCTAssertEqual(mkv.mime, "video/x-matroska")
+
+        let mp4 = TVBoxEngine.resolveStreamFormat(url: "https://cdn.example.com/ep1.mp4", spiderFormat: "application/x-mpegURL")
+        XCTAssertFalse(mp4.hls)
+        XCTAssertEqual(mp4.mime, "video/mp4")
+
+        // Unknown spider hint ("application/octet-stream") falls back to URL HLS markers.
+        let hls = TVBoxEngine.resolveStreamFormat(url: "https://m3u8.example.com/m3u8/109301?auth=1&.m3u8", spiderFormat: "application/octet-stream")
+        XCTAssertTrue(hls.hls)
+        XCTAssertEqual(hls.mime, "application/x-mpegURL")
+
+        // Extensionless stream still honors valid spider MIME hint.
+        let live = TVBoxEngine.resolveStreamFormat(url: "https://live.example.com/channel/1", spiderFormat: "application/x-mpegURL")
+        XCTAssertTrue(live.hls)
+        XCTAssertEqual(live.mime, "application/x-mpegURL")
     }
 
     func testContainerSniffing() {
@@ -100,8 +141,13 @@ final class PlayerEngineTests: XCTestCase {
 
     func testDeadSourcesSkipTheOtherCore() {
         XCTAssertTrue(PlaybackCoordinator.sourceIsDead(URLError(.cannotFindHost)))
+        XCTAssertTrue(PlaybackCoordinator.sourceIsDead(URLError(.cannotConnectToHost)))
+        XCTAssertTrue(PlaybackCoordinator.sourceIsDead(URLError(.notConnectedToInternet)))
         XCTAssertTrue(PlaybackCoordinator.sourceIsDead(NSError(domain: "AVFoundationErrorDomain", code: -11800,
             userInfo: [NSUnderlyingErrorKey: NSError(domain: "CoreMediaErrorDomain", code: -12938)])))
+        // Timeouts and AVPlayer Range-probe BadServerResponse must allow MPVKit fallback on the same source.
+        XCTAssertFalse(PlaybackCoordinator.sourceIsDead(URLError(.timedOut)))
+        XCTAssertFalse(PlaybackCoordinator.sourceIsDead(URLError(.badServerResponse)))
         XCTAssertFalse(PlaybackCoordinator.sourceIsDead(NSError(domain: "AVFoundationErrorDomain", code: -11828)))
         XCTAssertFalse(PlaybackCoordinator.sourceIsDead(nil))
     }
@@ -124,5 +170,66 @@ final class PlayerEngineTests: XCTestCase {
         XCTAssertEqual(a[0].mode, .top); XCTAssertEqual(a[1].color, "#FF0000")
         let json = "{\"danmuku\":[[3,\"right\",\"#00FF00\",\"u\",\"绿\"]]}"
         XCTAssertEqual(DanmakuFile.parse(Data(json.utf8)).first?.color, "#00FF00")
+    }
+
+    func testPlaybackIdleTimerPolicyKeepsScreenAwakeOnlyWhileActivelyPlayingVideo() {
+        XCTAssertTrue(PlaybackIdleTimerPolicy.shouldKeepScreenAwake(
+            paused: false, pipActive: false, backgrounded: false, sceneActive: true, isAudioOnly: false
+        ))
+        XCTAssertFalse(PlaybackIdleTimerPolicy.shouldKeepScreenAwake(
+            paused: true, pipActive: false, backgrounded: false, sceneActive: true, isAudioOnly: false
+        ))
+        XCTAssertFalse(PlaybackIdleTimerPolicy.shouldKeepScreenAwake(
+            paused: false, pipActive: true, backgrounded: false, sceneActive: true, isAudioOnly: false
+        ))
+        XCTAssertFalse(PlaybackIdleTimerPolicy.shouldKeepScreenAwake(
+            paused: false, pipActive: false, backgrounded: true, sceneActive: true, isAudioOnly: false
+        ))
+        XCTAssertFalse(PlaybackIdleTimerPolicy.shouldKeepScreenAwake(
+            paused: false, pipActive: false, backgrounded: false, sceneActive: false, isAudioOnly: false
+        ))
+        XCTAssertFalse(PlaybackIdleTimerPolicy.shouldKeepScreenAwake(
+            paused: false, pipActive: false, backgrounded: false, sceneActive: true, isAudioOnly: true
+        ))
+    }
+
+    func testEpisodeFeedSyncMathIgnoresRotationHeightChangesAndSelectsUserSwipe() {
+        let now = Date()
+        // Rotation changed pageHeight from 852 -> 393 before sync completed: must NOT select a new episode.
+        XCTAssertNil(EpisodeFeedSyncMath.shouldSelectOnSettle(
+            alignedOnce: true,
+            userInitiatedScroll: false,
+            now: now,
+            programmaticScrollUntil: now.addingTimeInterval(-1),
+            pageHeight: 393,
+            syncedPageHeight: 852,
+            count: 20,
+            lastOffsetY: 5 * 852,
+            current: 5
+        ))
+        // Even if scroll phase fired without user drag, stale height mismatch is rejected.
+        XCTAssertNil(EpisodeFeedSyncMath.shouldSelectOnSettle(
+            alignedOnce: true,
+            userInitiatedScroll: true,
+            now: now,
+            programmaticScrollUntil: now.addingTimeInterval(-1),
+            pageHeight: 393,
+            syncedPageHeight: 852,
+            count: 20,
+            lastOffsetY: 5 * 852,
+            current: 5
+        ))
+        // Genuine user swipe at matched pageHeight selects the landed episode.
+        XCTAssertEqual(EpisodeFeedSyncMath.shouldSelectOnSettle(
+            alignedOnce: true,
+            userInitiatedScroll: true,
+            now: now,
+            programmaticScrollUntil: now.addingTimeInterval(-1),
+            pageHeight: 393,
+            syncedPageHeight: 393,
+            count: 20,
+            lastOffsetY: 6 * 393,
+            current: 5
+        ), 6)
     }
 }

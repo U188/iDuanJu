@@ -51,6 +51,7 @@ final class PluginTests: XCTestCase {
         PluginFixtures.responder = nil
         PluginNet.testProtocolClasses = nil
         NetGuard.resolverOverride = nil
+        PluginDomainAuthorizer.resetForTesting()
         super.tearDown()
     }
 
@@ -284,7 +285,10 @@ final class PluginTests: XCTestCase {
     }
 
     static func localPluginsDir() -> URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("local-plugins")
+        if let path = ProcessInfo.processInfo.environment["IDJ_PLUGIN_REPO"], !path.isEmpty {
+            return URL(fileURLWithPath: path).appendingPathComponent("packages")
+        }
+        return URL(fileURLWithPath: "/__idj_external_plugins_unconfigured__")
     }
 
     func testNoBundledPluginsAndLocalPacksValidate() throws {
@@ -293,29 +297,17 @@ final class PluginTests: XCTestCase {
         XCTAssertTrue(MangaSourceID.builtins.isEmpty, "built-in third-party manga sources must be stripped")
         XCTAssertTrue(Sites.builtinSites.isEmpty, "built-in third-party video sites must be stripped")
 
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["IDJ_PLUGIN_REPO"] != nil, "external plugin repository is not configured; set IDJ_PLUGIN_REPO")
         let dir = Self.localPluginsDir()
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "idjplugin" }) ?? []
-        guard !files.isEmpty else { return }
+        try XCTSkipUnless(!files.isEmpty, "IDJ_PLUGIN_REPO/packages contains no plugin packages")
 
-        var foundHongguo = false
-        let expectedComics: Set = [
-            "com.idj.bundled.manga18fx", "com.idj.bundled.komikindo", "com.idj.bundled.jm18comic",
-            "com.iduanju.comic.baozimh", "com.iduanju.comic.mangadex",
-        ]
-        let expectedMusic: Set = [
-            "com.iduanju.music.netease", "com.iduanju.music.qq",
-            "com.iduanju.music.kugou", "com.iduanju.music.qishui",
-            "com.iduanju.music.catalog",
-        ]
-        var foundComics: Set<String> = []
-        var foundMusic: Set<String> = []
         var foundNovels: Set<String> = []
         for f in files {
             let data = try Data(contentsOf: f)
             let p = try PluginInstaller.prepare(bundle: data, origin: "test")
             if p.manifest.id == "com.iduanju.hongguo" {
-                foundHongguo = true
                 XCTAssertFalse(p.manifest.adult)
                 XCTAssertEqual(p.manifest.type, .shortdrama)
                 XCTAssertTrue(p.manifest.permissions.login ?? false)
@@ -329,7 +321,6 @@ final class PluginTests: XCTestCase {
                 ]
                 XCTAssertTrue(Set(p.exported).isSuperset(of: expected), "hongguo missing exports: \(expected.subtracting(p.exported))")
             } else if p.manifest.type == .music {
-                foundMusic.insert(p.manifest.id)
                 XCTAssertFalse(p.manifest.adult)
                 XCTAssertTrue(Set(p.exported).isSuperset(of: ["play", "search", "charts", "lyrics"]), "\(f.lastPathComponent): \(p.exported)")
                 if p.manifest.id == "com.iduanju.music.netease" {
@@ -341,21 +332,14 @@ final class PluginTests: XCTestCase {
                 XCTAssertTrue(Set(p.exported).isSuperset(of: ["detail", "chapters", "content"]), "\(f.lastPathComponent): \(p.exported)")
                 XCTAssertFalse(p.manifest.adult)
             } else {
-                if expectedComics.contains(p.manifest.id) { foundComics.insert(p.manifest.id) }
                 let last = p.manifest.type == .comic ? "pages" : "play"
                 XCTAssertTrue(Set(p.exported).isSuperset(of: ["home", "category", "search", "detail", last]), "\(f.lastPathComponent): \(p.exported)")
+                XCTAssertFalse(p.manifest.adult)
             }
         }
-        XCTAssertTrue(foundHongguo, "local-plugins/hongguo.idjplugin must be present and valid")
-        XCTAssertEqual(foundComics, expectedComics)
-        XCTAssertEqual(foundMusic, expectedMusic)
-        // local-plugins/ is gitignored; a novel pack is validated when present (SPEC_ZH §6.6).
+        // The external repository can publish any reviewed subset; every package present above was validated.
         if !foundNovels.isEmpty {
-            XCTAssertTrue(
-                foundNovels.isSubset(of: ["com.iduanju.novel.fanqie"]),
-                "unexpected novel packs: \(foundNovels)"
-            )
-            XCTAssertFalse(foundNovels.isEmpty, "novel packs should be present")
+            XCTAssertTrue(foundNovels.isSubset(of: ["com.iduanju.novel.fanqie"]), "unexpected novel packs: \(foundNovels)")
         }
     }
 
@@ -577,7 +561,7 @@ final class PluginTests: XCTestCase {
 
     @MainActor func install(_ name: String) throws -> MangaSourceID {
         let file = Self.localPluginsDir().appendingPathComponent("\(name).idjplugin")
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: file.path), "external local-plugins/\(name).idjplugin not present")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: file.path), "external plugin package \(name).idjplugin not present in IDJ_PLUGIN_REPO")
         let data = try Data(contentsOf: file)
         let pending = try PluginInstaller.prepare(bundle: data, origin: "test")
         PluginRuntime.unload(pending.manifest.id)
@@ -1025,5 +1009,87 @@ final class PluginTests: XCTestCase {
 
         let listDet = try await prov.detail(HGSeries(source: .plugin("com.test.blocks"), seriesId: "col1", title: "专题合集", cover: ""))
         XCTAssertEqual(listDet.nestedItems.map(\.seriesId), ["p1", "p2"])
+    }
+
+    func testSuggestedWildcardRules() {
+        XCTAssertEqual(DomainRule.suggestedWildcard(for: "911bl2026.xyz"), "*.911bl2026.xyz")
+        XCTAssertEqual(DomainRule.suggestedWildcard(for: "api.911bl2026.xyz"), "*.911bl2026.xyz")
+        XCTAssertEqual(DomainRule.suggestedWildcard(for: "img.sub.example.com.cn"), "*.example.com.cn")
+        XCTAssertNil(DomainRule.suggestedWildcard(for: "demo.pages.dev"), "multi-tenant suffix must not suggest *.pages.dev")
+        XCTAssertEqual(DomainRule.suggestedWildcard(for: "api.demo.pages.dev"), "*.demo.pages.dev")
+        XCTAssertNil(DomainRule.suggestedWildcard(for: "127.0.0.1"))
+    }
+
+    @MainActor
+    func testDynamicDomainAuthorizationPromptAndCooldown() async throws {
+        PluginFixtures.responder = { req in
+            PluginFixtures.Reply(body: Data("ok:\(req.url?.host ?? "")".utf8))
+        }
+        NetGuard.resolverOverride = { h in
+            h.hasPrefix("lan.") ? ["192.168.1.20"] : ["93.184.216.34"]
+        }
+        var prompts: [(String, String, String?)] = []
+        PluginDomainAuthorizer.testHandler = { pluginID, host, wild in
+            prompts.append((pluginID, host, wild))
+            if host.hasSuffix("mirror2026.xyz") { return .allowWildcard }
+            return .deny
+        }
+
+        let srcCode = """
+        export default {
+          async home() { return { items: [] }; },
+          async detail() { return {}; },
+          async play() { return { streams: [] }; }
+        };
+        """
+        let manifestObj: [String: Any] = [
+            "schema": 1, "id": "com.test.dynauth", "name": "DynAuthTest", "version": "1.0.0",
+            "author": ["name": "t"], "type": "video", "adult": false, "minAppVersion": "1.5",
+            "entry": "main.js",
+            "permissions": ["http": ["seed.example.com"]],
+            "capabilities": ["home", "detail", "play"],
+        ]
+        let bundleData = try JSONSerialization.data(withJSONObject: ["manifest": manifestObj, "files": ["main.js": srcCode]])
+        let pending = try PluginInstaller.prepare(bundle: bundleData, origin: "test")
+        try PluginStore.shared.commit(pending)
+        defer { PluginStore.shared.uninstall("com.test.dynauth") }
+
+        let inst = try await PluginRuntime.instance("com.test.dynauth")
+
+        // 1. Passive host.http.allowed() must NOT trigger authorization prompt.
+        let passiveAllowed = try await inst.evalForTest("host.http.allowed('https://api.mirror2026.xyz/list')")
+        XCTAssertEqual(passiveAllowed as? Bool, false)
+        XCTAssertTrue(prompts.isEmpty)
+
+        // 2. First request to undeclared domain prompts once, persists *.mirror2026.xyz, and succeeds in-flight.
+        let firstBody = try await inst.evalForTest("(async () => (await host.http.get('https://api.mirror2026.xyz/list')).body)()")
+        XCTAssertEqual(firstBody as? String, "ok:api.mirror2026.xyz")
+        XCTAssertEqual(prompts.count, 1)
+        XCTAssertEqual(prompts.first?.1, "api.mirror2026.xyz")
+        XCTAssertEqual(prompts.first?.2, "*.mirror2026.xyz")
+        XCTAssertEqual(PluginStore.shared.plugin("com.test.dynauth")?.extraDomains, ["*.mirror2026.xyz"])
+
+        // 3. Sibling subdomain is now covered without a second prompt, and http.allowed() reflects it immediately.
+        let siblingBody = try await inst.evalForTest("(async () => (await host.http.get('https://img.mirror2026.xyz/cover.jpg')).body)()")
+        XCTAssertEqual(siblingBody as? String, "ok:img.mirror2026.xyz")
+        XCTAssertEqual(prompts.count, 1)
+        let activeAllowed = try await inst.evalForTest("host.http.allowed('https://cdn.mirror2026.xyz/x')")
+        XCTAssertEqual(activeAllowed as? Bool, true)
+
+        // 4. Denied domain throws E_PERMISSION and caches denial during cooldown so repeated calls don't spam prompts.
+        await expectCode("E_PERMISSION") {
+            try await inst.evalForTest("(async () => (await host.http.get('https://blocked-mirror.org/a')).body)()")
+        }
+        XCTAssertEqual(prompts.count, 2)
+        await expectCode("E_PERMISSION") {
+            try await inst.evalForTest("(async () => (await host.http.get('https://blocked-mirror.org/b')).body)()")
+        }
+        XCTAssertEqual(prompts.count, 2, "denied host must not re-prompt during cooldown")
+
+        // 5. IP literals must never invoke prompt handler.
+        await expectCode("E_PERMISSION") {
+            try await inst.evalForTest("(async () => (await host.http.get('https://127.0.0.1/')).body)()")
+        }
+        XCTAssertEqual(prompts.count, 2)
     }
 }

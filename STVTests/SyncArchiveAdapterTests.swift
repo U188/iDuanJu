@@ -56,6 +56,15 @@ final class SyncArchiveAdapterTests: XCTestCase {
         XCTAssertEqual(restored.portable?.homePrefs?.showTVBoxTab, false, "云端改的 Tab 开关照常拉下来")
     }
 
+    func testAudiobookTabPreferenceSyncsThroughHomePrefs() throws {
+        let base = archive(home: Portable.HomePrefs(showAudiobookTab: false), adultUnlocked: false)
+        let local = archive(home: Portable.HomePrefs(showAudiobookTab: false), adultUnlocked: false)
+        let remote = archive(home: Portable.HomePrefs(showAudiobookTab: true), adultUnlocked: false)
+
+        let (restored, _) = try plan(local: local, base: base, remote: remote)
+        XCTAssertEqual(restored.portable?.homePrefs?.showAudiobookTab, true)
+    }
+
     func testHomeOrderResetOnOtherDevicePropagates() throws {
         let custom = Portable.HomePrefs(homeOrder: ["a", "b"], homeHidden: ["c"])
         let reset = Portable.HomePrefs(homeOrder: [], homeHidden: [])
@@ -63,6 +72,30 @@ final class SyncArchiveAdapterTests: XCTestCase {
                                      remote: archive(home: reset, adultUnlocked: false))
         XCTAssertEqual(restored.portable?.homePrefs?.homeOrder, [], "对端「恢复默认排序」要同步过来")
         XCTAssertEqual(restored.portable?.homePrefs?.homeHidden, [])
+    }
+
+    func testAudiobookLibraryStateMergesAcrossDevices() throws {
+        var base = archive(defaults: [:])
+        var baseState = PluginAudiobookLibraryState()
+        baseState.history = [progress(key: "book:old", chapterID: "1", updatedAtMs: 10)]
+        base.portable?.audiobook = baseState
+
+        var local = base
+        var localState = baseState
+        localState.history.append(progress(key: "book:local", chapterID: "2", updatedAtMs: 20))
+        localState.favorites["book:local"] = 20
+        local.portable?.audiobook = localState
+
+        var remote = base
+        var remoteState = baseState
+        remoteState.history.append(progress(key: "book:remote", chapterID: "3", updatedAtMs: 30))
+        remoteState.favorites["book:remote"] = 30
+        remote.portable?.audiobook = remoteState
+
+        let (restored, _) = try plan(local: local, base: base, remote: remote)
+        let audiobook = try XCTUnwrap(restored.portable?.audiobook)
+        XCTAssertEqual(Set(audiobook.history.map(\.key)), Set(["book:old", "book:local", "book:remote"]))
+        XCTAssertEqual(Set(audiobook.favorites.keys), Set(["book:local", "book:remote"]))
     }
 
     func testRemoteTombstoneDeletesCMSSiteAndLocalDeletionWritesTombstone() throws {
@@ -191,5 +224,10 @@ final class SyncArchiveAdapterTests: XCTestCase {
 
     private func cms(_ key: String) -> Portable.CMSSiteItem {
         Portable.CMSSiteItem(key: key, name: key.uppercased(), api: "https://\(key).example/api", enabled: true)
+    }
+
+    private func progress(key: String, chapterID: String, updatedAtMs: Int64) -> PluginAudiobookProgress {
+        PluginAudiobookProgress(key: key, chapterID: chapterID, positionMs: 0, durationMs: 1_000,
+                                updatedAtMs: updatedAtMs, completed: false)
     }
 }

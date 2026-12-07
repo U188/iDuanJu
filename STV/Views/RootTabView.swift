@@ -20,6 +20,7 @@ struct RootTabView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var musicPlayer = MusicPlayerEngine.shared
+    @ObservedObject private var pluginStore = PluginStore.shared
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var theme = AppThemeStore.shared
     @State private var tab: Int
@@ -78,7 +79,8 @@ struct RootTabView: View {
     var body: some View {
         GeometryReader { geo in
             let metrics = LayoutMetrics(width: geo.size.width, height: geo.size.height)
-            let navItems = Self.visibleItems(showTVBox: gate.showTVBoxTab, showMusic: gate.showMusicTab, showNovel: gate.showNovelTab, showAudiobook: gate.showAudiobookTab)
+            let audiobookAvailable = gate.showAudiobookTab && !pluginStore.plugins.filter { $0.enabled && $0.manifest.type == .audiobook }.isEmpty
+            let navItems = Self.visibleItems(showTVBox: gate.showTVBoxTab, showMusic: gate.showMusicTab, showNovel: gate.showNovelTab, showAudiobook: audiobookAvailable)
             let showNav = paths[tab].isEmpty
             let showRail = showNav && metrics.useRail
             let showBottomBar = showNav && !metrics.useRail
@@ -105,7 +107,7 @@ struct RootTabView: View {
                         if gate.showNovelTab {
                             tabSlot(Self.novelTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { NovelHomeView(embedded: false) }
                         }
-                        if gate.showAudiobookTab && !PluginStore.audiobookPlugins().isEmpty {
+                        if audiobookAvailable {
                             tabSlot(Self.audiobookTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PluginAudiobookHomeView() }
                         }
                         tabSlot(Self.profileTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { ProfileView() }
@@ -208,9 +210,13 @@ struct RootTabView: View {
         }
         .onAppear {
             Router.handler = { r in paths[tab].append(r) }
+            if tab == Self.audiobookTabId && (!gate.showAudiobookTab || PluginStore.audiobookPlugins().isEmpty) { tab = 0 }
             #if DEBUG
             if ProcessInfo.processInfo.environment["STV_TD_OPEN"] == "1" { Router.push(.tdlib) }
             #endif
+        }
+        .compatOnChange(of: pluginStore.revision) { _ in
+            if PluginStore.audiobookPlugins().isEmpty && tab == Self.audiobookTabId { tab = 0 }
         }
         // Cold start: restore a saved TDLib login (no network login, nothing is sent).
         .task { await TDLibService.shared.bootstrap() }

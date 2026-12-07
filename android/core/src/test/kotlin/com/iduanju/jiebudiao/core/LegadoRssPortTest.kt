@@ -8,7 +8,7 @@ import java.nio.file.Files
 
 class LegadoRssPortTest {
  @After fun cleanup(){NovelSources.fixture=null;NovelSources.fixturePage=null}
- private fun cases()=JSONArray(javaClass.getResource("/rss-cases.json")!!.readText())
+ private fun cases()=JSONArray(javaClass.getResource("/legado-port/rss-cases.json")!!.readText())
  @Test fun sharedUpstreamRssContractsConsumeContentAndPersist(){
   val cases=cases()
   for(i in 0 until cases.length()){
@@ -49,7 +49,7 @@ class LegadoRssPortTest {
  }
 
  @Test fun javascriptShellDoesNotMasqueradeAsReadArticle(){
-  val c=JSONObject(javaClass.getResource("/rss-shell-case.json")!!.readText());val s=NovelSources.import(c.getJSONObject("source").toString()).single()
+  val c=JSONObject(javaClass.getResource("/legado-port/rss-shell-case.json")!!.readText());val s=NovelSources.import(c.getJSONObject("source").toString()).single()
   NovelSources.fixture={url->if(url.endsWith("feed"))c.getString("body")else c.getString("detailBody")}
   val hit=NovelSources.search(s,"",category=NovelSources.categories(s).first()).single()
   val failure=runCatching{NovelSources.content(s,NovelChapter(hit.name,hit.url))}.exceptionOrNull()

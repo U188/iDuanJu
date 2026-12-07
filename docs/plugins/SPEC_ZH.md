@@ -134,7 +134,7 @@ return {
 
 插件可以通过以下**任一方式**接入 App 原生弹幕层（支持竖屏短剧与横屏长视频、字号/透明度/区域/屏蔽词/重复合并全套能力）：
 
-1. **方式 A：导出 `danmaku(arg)` 函数（推荐，与 `PluginsSrc/hongguo/main.js` 一致）**
+1. **方式 A：导出 `danmaku(arg)` 函数（推荐，与 `iDuanJu-plugins/sources/hongguo/main.js` 一致）**
    - 在 `manifest.json` 的 `capabilities` 中加入 `"danmaku"`（未写但脚本实际导出了 `danmaku` 函数也会自动识别）。
    - App 播放分集时会调用 `danmaku(arg)`，入参同时提供：
      - `episodeKey` / `episodeId`：当前集 ID（与 `play()` 的 `episodeId` 相同）

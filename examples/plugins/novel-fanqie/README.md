@@ -39,7 +39,7 @@ python3 examples/plugins/novel-fanqie/tools/fanqie_font_map.py \
 ## 打包与安装
 
 ```bash
-python3 scripts/pack-plugins.py                 # 生成 local-plugins/fanqie.idjplugin
+python3 /home/ubuntu/iDuanJu-plugins/tools/pack-plugins.py # 生成 packages/fanqie.idjplugin
 ```
 
 App 内：我的 → 插件 → 添加 → 文件（PC 直接拖进窗口）。

@@ -196,3 +196,28 @@ fn desktop_preserves_mobile_home_prefixes_on_round_trip() {
     assert_eq!(hp2["homeAliases"]["site:cms:ffzy"], json!("非凡新名"));
     assert!(hp2["homeAliases"].get("ffzy").is_none());
 }
+
+#[test]
+fn audiobook_state_and_settings_survive_desktop_sync_round_trip() {
+    let mut t = temp_store("audiobook");
+    t.store.state.audiobook_state = json!({
+        "latestTimestamp": 1_735_000_000_000_i64,
+        "listened": [{"pluginId": "books", "bookId": "b1", "chapterId": "c3", "positionSec": 42.5}],
+        "favorites": [{"pluginId": "books", "bookId": "b1"}],
+        "futureField": {"kept": true}
+    });
+    t.store.state.settings.show_audiobook = true;
+
+    let first = sync_round(&mut t.store, Some(&phone_archive(json!({}))), None);
+    assert_eq!(first.upload["portable"]["audiobook"]["futureField"]["kept"], json!(true));
+    assert_eq!(first.upload["portable"]["homePrefs"]["showAudiobookTab"], json!(true));
+
+    let remote = edit_portable(&first.upload, |portable| {
+        portable["audiobook"]["latestTimestamp"] = json!(1_736_000_000_000_i64);
+        portable["audiobook"]["listened"][0]["positionSec"] = json!(99.0);
+        portable["homePrefs"]["showAudiobookTab"] = json!(false);
+    });
+    sync_round(&mut t.store, Some(&remote), Some(&first.base));
+    assert_eq!(t.store.state.audiobook_state["listened"][0]["positionSec"], json!(99.0));
+    assert!(!t.store.state.settings.show_audiobook);
+}

@@ -17,7 +17,7 @@ class LegadoRealMediaTest {
  }
  @Test fun nasaRealAnimationCatalogDetailTocResolve(){
   Assume.assumeTrue(System.getenv("IDJ_REAL_NASA_VIDEO")=="1")
-  val source=NovelSources.import(javaClass.getResource("/nasa-animation-public/sources.json")!!.readText()).single()
+  val source=NovelSources.import(javaClass.getResource("/legado-port/nasa-animation-public/sources.json")!!.readText()).single()
   val hits=NovelSources.search(source,"",category=NovelSources.categories(source).first());assertTrue(hits.isNotEmpty())
   for(hit in hits.take(3)){
    val detail=NovelSources.details(source,hit.url);assertTrue(detail.chapters.isNotEmpty())
@@ -28,7 +28,7 @@ class LegadoRealMediaTest {
   Assume.assumeTrue(System.getenv("IDJ_REAL_NASA_VIDEO")=="1")
   try{
    for(folder in listOf("nasa-webview-public","nasa-webview-sniff-public")){
-    val source=NovelSources.import(javaClass.getResource("/$folder/sources.json")!!.readText()).single()
+  val source=NovelSources.import(javaClass.getResource("/legado-port/$folder/sources.json")!!.readText()).single()
     val hit=NovelSources.search(source,"",category=NovelSources.categories(source).first()).first()
     val detail=NovelSources.details(source,hit.url);assertEquals(1,detail.chapters.size)
     var seen:BackstageRequest?=null
