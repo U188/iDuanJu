@@ -583,7 +583,7 @@ struct MangaReaderView: View {
             if chrome { overlay.transition(.opacity) }
         }
         .animation(DS.motion(DS.panel, reduce: reduceMotion), value: chrome)
-        .statusBarHidden(!chrome)
+        .statusBarGate(hidden: !chrome)
         .task(id: index) { await load() }
         .compatOnChange(of: page) { p in
             store.record(item, chapter, page: p, of: pages.count)

@@ -57,7 +57,7 @@ struct ImageViewer: View {
             .opacity(drag == 0 ? 1 : 0)
         }
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: 30)
-        .statusBarHidden()
+        .statusBarGate(hidden: true, style: .lightContent)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tg.viewer")
         .stvLocalColorScheme(.dark)

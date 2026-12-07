@@ -307,7 +307,7 @@ struct NovelReaderView: View {
             .compatOnChange(of: book.id) { configure(PageBox(geo)); restore(); if book.isWeb { loader.prefetch(book, around: ref.chapter) } }
         }
         .stvLocalColorScheme(prefs.theme == .night ? .dark : .light)
-        .statusBarHidden(!menu)
+        .statusBarGate(hidden: !menu)
         .sheet(isPresented: $showDownloads) {
             NovelDownloadView(book: book, chapter: ref.chapter)
                 .stvSheetColorScheme(appColorScheme)

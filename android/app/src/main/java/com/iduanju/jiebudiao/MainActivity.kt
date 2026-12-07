@@ -20,6 +20,7 @@ object PipHost {
 
 class MainActivity : ComponentActivity() {
     private val incomingRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         incomingRoute.value = intent?.getStringExtra("route")
@@ -28,6 +29,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
+        val defaultOrientation = com.iduanju.jiebudiao.ui.player.defaultAppOrientation(this)
+        if (requestedOrientation != defaultOrientation) runCatching { requestedOrientation = defaultOrientation }
         if(BuildConfig.DEBUG) {
             com.iduanju.jiebudiao.ui.UiEvidence.keepChrome=intent?.getBooleanExtra("qaKeepChrome",false) ?: false
             com.iduanju.jiebudiao.ui.UiEvidence.page=intent?.getStringExtra("qaPage").orEmpty()
@@ -37,6 +40,7 @@ class MainActivity : ComponentActivity() {
             com.iduanju.jiebudiao.ui.UiEvidence.landscape=intent?.getBooleanExtra("qaLandscape",false) ?: false
             com.iduanju.jiebudiao.ui.UiEvidence.switchEpisode=intent?.getBooleanExtra("qaSwitch",false) ?: false
         }
+        com.iduanju.jiebudiao.ui.components.GlassRenderSafety.beginStartupRenderProbe()
         setContent {
             IdjTheme {
                 Surface(Modifier.fillMaxSize(), color = IdjThemeColors.bg) {
@@ -58,6 +62,19 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         PipHost.onUserLeaveHint?.invoke()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.iduanju.jiebudiao.ui.components.GlassRenderSafety.cancelPendingStartupProbe()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!com.iduanju.jiebudiao.ui.player.isPlayerWindowActive()) {
+            val want = com.iduanju.jiebudiao.ui.player.defaultAppOrientation(newConfig.smallestScreenWidthDp)
+            if (requestedOrientation != want) runCatching { requestedOrientation = want }
+        }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {

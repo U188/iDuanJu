@@ -104,6 +104,13 @@ fun RootScreen(initialRoute: String? = null) {
     val webdav = com.iduanju.jiebudiao.IdjApp.instance.webdav
     val rootScope = rememberCoroutineScope()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) {
+        // AGSL shaders compile on Frame 2+ asynchronously on RenderThread (and 120Hz frames are ~8ms each),
+        // so wait 5 frames + 1.2s of live UI before marking GPU glass/blur effects healthy for this OS build.
+        repeat(5) { androidx.compose.runtime.withFrameNanos { } }
+        kotlinx.coroutines.delay(1_200)
+        com.iduanju.jiebudiao.ui.components.GlassRenderSafety.markStartupRenderHealthy()
+    }
     LaunchedEffect(Unit) { updater.autoCheck() }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(2_200)
@@ -254,7 +261,7 @@ fun RootScreen(initialRoute: String? = null) {
                 LocalLayoutMetrics provides metrics,
                 LocalReduceMotion provides reduceMotion,
                 LocalSharedTransitionScope provides this,
-                LocalGlassBackdrop provides if (metrics.useRail) null else rootBackdrop,
+                LocalGlassBackdrop provides if (metrics.useRail || !com.iduanju.jiebudiao.ui.components.GlassRenderSafety.canUseBackdropBlur) null else rootBackdrop,
             ) {
                 Box(Modifier.fillMaxSize()) {
                     Row(
@@ -283,7 +290,7 @@ fun RootScreen(initialRoute: String? = null) {
                             nav,
                             startDestination = "home",
                             modifier = Modifier.weight(1f).fillMaxHeight().then(
-                                if (metrics.useRail) Modifier else Modifier.glassBackdropSource(rootBackdrop, rootBg)
+                                if (metrics.useRail || !com.iduanju.jiebudiao.ui.components.GlassRenderSafety.canUseBackdropBlur) Modifier else Modifier.glassBackdropSource(rootBackdrop, rootBg)
                             ),
                             // Directional tab transitions + continuity push/pop (respects LocalReduceMotion).
                             // Keep underlying page 100% opaque when popping back from dark player / manga reader.
@@ -767,9 +774,11 @@ private fun SwipeableGlassTabBar(
         label = "dockLensVelocityStretch",
     )
 
-    val markColor = if (c.dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.085f)
+    val markColor = if (c.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.055f)
     val markRim = remember(c.dark) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = if (c.dark) 0.27f else 0.58f), Color.Transparent))
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = if (c.dark) 0.24f else 0.60f), Color.Transparent),
+        )
     }
 
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -779,7 +788,7 @@ private fun SwipeableGlassTabBar(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .height(58.dp),
+                .height(66.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             val count = items.size.coerceAtLeast(1)
@@ -806,13 +815,14 @@ private fun SwipeableGlassTabBar(
                         scaleY = dockPressScale
                     }
                     .ymDockSurface(DockPillShape, shadowElevation = 18.dp)
+                    .border(1.dp, Color.White.copy(alpha = if (c.dark) 0.18f else 0.34f), DockPillShape)
                     .padding(5.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
                     Modifier
                         .width(slotWidth)
-                        .height(48.dp)
+                        .height(54.dp)
                         .graphicsLayer {
                             transformOrigin = TransformOrigin.Center
                             alpha = (1f - liftProgress * 1.15f).coerceIn(0f, 1f)
@@ -847,7 +857,7 @@ private fun SwipeableGlassTabBar(
                     Modifier
                         .offset { IntOffset(lensX.roundToInt(), 0) }
                         .width(slotWidth)
-                        .height(48.dp)
+                        .height(54.dp)
                         .graphicsLayer {
                             transformOrigin = TransformOrigin.Center
                             scaleX = liftScaleX
@@ -940,7 +950,7 @@ private fun SwipeableGlassTabBar(
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(54.dp)
                             .focusable()
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab

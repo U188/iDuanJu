@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "spacing": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "xxl": 32, "xxxl": 48, "display": 64 },
+  "radii": { "small": 8, "medium": 14, "large": 22, "floating": 999 },
+  "motion": {
+    "pressMotionMs": 160,
+    "selectionMotionMs": 320,
+    "panelMotionMs": 420,
+    "heroExpandMotionMs": 520,
+    "stateMotionMs": 220,
+    "reducedMotionMs": 150
+  },
+  "colors": {
+    "dark": { "background": "#0A0A0C", "surface": "#141418", "elevated": "#26272D", "text": "#F4F4F6", "secondaryText": "#9A9CA6", "accent": "#C8F542", "mediaProgress": "#F2B55C", "favorite": "#FF5FA8", "success": "#5FD08A", "error": "#FF6B6B", "paper": "#F7F1E6", "paperInk": "#292722" },
+    "light": { "background": "#F6F5F1", "surface": "#FFFFFF", "elevated": "#EBEAE6", "text": "#141416", "secondaryText": "#64666E", "accent": "#4F6B00", "mediaProgress": "#D58514", "favorite": "#E63984", "success": "#1E9E57", "error": "#E5484D", "paper": "#F7F1E6", "paperInk": "#292722" }
+  }
+}

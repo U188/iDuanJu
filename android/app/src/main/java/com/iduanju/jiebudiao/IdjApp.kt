@@ -66,6 +66,8 @@ class IdjApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        com.iduanju.jiebudiao.ui.components.GlassRenderSafety.init(this)
+        com.iduanju.jiebudiao.ui.components.StartupCrashLog.install(this)
         settings = SettingsStore(this)
         contentFilter = com.iduanju.jiebudiao.data.ContentFilterStore(this).also { it.apply() }
         com.iduanju.jiebudiao.core.novel.NovelSources.configureStorage(filesDir)
