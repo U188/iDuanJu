@@ -297,36 +297,20 @@ internal fun NovelSourceDebugSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    val scope = rememberCoroutineScope()
     var query by remember(source.id) { mutableStateOf(source.rules("ruleSearch").optString("checkKeyWord").ifBlank { "我的" }) }
-    var busy by remember { mutableStateOf(false) }
-    val events = remember { mutableStateListOf<LegadoTools.DebugEvent>() }
-    var succeeded by remember { mutableStateOf<Boolean?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
+    val vm: NovelDebugViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-debug-${source.id}")
+    val busy = vm.busy
+    val events = vm.events
+    val succeeded = vm.succeeded
+    fun runDebug() = vm.run(source, query)
+    LaunchedEffect(source.id) { vm.startOnce(source, query) }
+    val dismiss: () -> Unit = { vm.reset(); onDismiss() }
 
-    fun runDebug() {
-        job?.cancel()
-        events.clear(); succeeded = null; busy = true
-        job = scope.launch {
-            try {
-                val report = withContext(Dispatchers.IO) {
-                    LegadoTools.debug(source, query) { ev ->
-                        scope.launch(Dispatchers.Main) { events.add(ev) }
-                    }
-                }
-                succeeded = report.succeeded
-            } finally { busy = false }
-        }
-    }
-
-    LaunchedEffect(source.id) { runDebug() }
-    DisposableEffect(Unit) { onDispose { job?.cancel() } }
-
-    GlassBottomSheet(onDismiss, title = "调试 · ${source.name}", contentPadding = PaddingValues(horizontal = 16.dp)) {
+    GlassBottomSheet(dismiss, title = "调试 · ${source.name}", contentPadding = PaddingValues(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassTextField(query, { query = it }, Modifier.weight(1f), placeholder = "关键词或详情网址", singleLine = true)
             MiniButton(if (busy) "停止" else "调试") {
-                if (busy) { job?.cancel(); busy = false } else runDebug()
+                if (busy) vm.stop() else runDebug()
             }
         }
         succeeded?.let { ok ->
@@ -363,36 +347,15 @@ internal fun NovelSourceCheckSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    val scope = rememberCoroutineScope()
     var keyword by remember { mutableStateOf("我的") }
-    var busy by remember { mutableStateOf(false) }
-    var done by remember { mutableIntStateOf(0) }
-    var total by remember { mutableIntStateOf(sources.size) }
-    val results = remember { mutableStateListOf<LegadoTools.CheckResult>() }
     var filter by remember { mutableStateOf("全部") }
-    var job by remember { mutableStateOf<Job?>(null) }
-
-    fun startCheck() {
-        job?.cancel()
-        results.clear(); done = 0; total = sources.size; busy = true
-        job = scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    LegadoTools.checkBatch(
-                        sources = sources,
-                        keyword = keyword,
-                        concurrency = 4,
-                        checkContent = true,
-                        isCancelled = { !isActive },
-                    ) { d, t, r ->
-                        scope.launch(Dispatchers.Main) { done = d; total = t; results.add(r) }
-                    }
-                }
-            } finally { busy = false }
-        }
-    }
-
-    DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    val vm: NovelCheckViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-check")
+    val busy = vm.busy
+    val done = vm.done
+    val total = if (vm.started) vm.total else sources.size
+    val results = vm.results
+    fun startCheck() = vm.start(sources, keyword)
+    val dismiss: () -> Unit = { vm.reset(); onDismiss() }
 
     val okCount = results.count { it.status == LegadoTools.CheckStatus.OK }
     val badIds = results.filter { it.status != LegadoTools.CheckStatus.OK }.mapTo(HashSet()) { it.sourceId }
@@ -402,11 +365,11 @@ internal fun NovelSourceCheckSheet(
         else -> results
     }
 
-    GlassBottomSheet(onDismiss, title = "批量校验书源", contentPadding = PaddingValues(horizontal = 16.dp)) {
+    GlassBottomSheet(dismiss, title = "批量校验书源", contentPadding = PaddingValues(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassTextField(keyword, { keyword = it }, Modifier.weight(1f), placeholder = "校验关键词（默认：我的）", singleLine = true)
             MiniButton(if (busy) "停止" else "开始") {
-                if (busy) { job?.cancel(); busy = false } else startCheck()
+                if (busy) vm.stop() else startCheck()
             }
         }
         if (busy || results.isNotEmpty()) {
@@ -420,7 +383,7 @@ internal fun NovelSourceCheckSheet(
         if (!busy && badIds.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton("禁用 ${badIds.size} 个失效源", Modifier.weight(1f), ButtonTone.Tinted) { onDisableInvalid(badIds) }
-                GlassButton("删除失效源", Modifier.weight(1f), ButtonTone.Danger) { onDeleteInvalid(badIds); onDismiss() }
+                GlassButton("删除失效源", Modifier.weight(1f), ButtonTone.Danger) { onDeleteInvalid(badIds); dismiss() }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 180.dp, max = 380.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

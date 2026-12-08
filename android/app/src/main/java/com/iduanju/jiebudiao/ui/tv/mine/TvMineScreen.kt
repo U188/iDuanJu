@@ -54,7 +54,6 @@ private val CardBg = Color.White.copy(alpha = 0.055f)
 fun TvMineScreen() {
     val navigate = LocalTvNavigate.current
     val toast = LocalTvToast.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val backup = rememberMineBackupActions()
     TvPage(routeKey = TvRoutes.MINE, initialFocus = { initialMineKey() }) { memory ->
         val continueScroll = com.iduanju.jiebudiao.ui.tv.focus.TvMemory.stateOf(memory, "shelf-scroll:continue") { androidx.compose.foundation.ScrollState(0) }
@@ -63,7 +62,7 @@ fun TvMineScreen() {
             AccountCard()
             ContinueShelf(continueScroll, onAll = { navigate(TvRoutes.HISTORY) }, onPlay = { navigate(com.iduanju.jiebudiao.ui.Routes.resume(it)) })
             FavoritesShelf(favoritesScroll, onOpen = { navigate(TvRoutes.FAVORITES) })
-            MineGroups(mineActions(navigate, scope, toast), backup)
+            MineGroups(mineActions(navigate, toast), backup)
             Text(FOOTNOTE + " 戒不掉 " + BuildConfig.VERSION_NAME, color = IdjThemeColors.secondary, fontSize = TvDimens.textSmall, modifier = Modifier.padding(top = TvDimens.spaceXl))
         }
     }
@@ -168,7 +167,7 @@ private class MineActions(
 )
 
 @Composable
-private fun mineActions(navigate: (String) -> Unit, scope: kotlinx.coroutines.CoroutineScope, toast: com.iduanju.jiebudiao.ui.tv.focus.TvToast): MineActions {
+private fun mineActions(navigate: (String) -> Unit, toast: com.iduanju.jiebudiao.ui.tv.focus.TvToast): MineActions {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val host = com.iduanju.jiebudiao.ui.tv.components.LocalTvOverlayHost.current
     val up = IdjApp.instance.updater
