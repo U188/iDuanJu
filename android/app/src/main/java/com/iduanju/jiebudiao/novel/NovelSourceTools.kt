@@ -60,18 +60,20 @@ internal fun NovelSourceLoginSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    val scope = rememberCoroutineScope()
+    val vm: NovelLoginViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-login-${source.id}")
+    remember(vm) { vm.initOnce(LegadoLogin.isLoggedIn(source)) }
+    val scope = vm.scope
     val isV2 = remember(source.id) { LegadoLogin.isV2(source) }
     val loginPageUrl = remember(source.id) { LegadoLogin.loginPageUrl(source) }
     val hasLoginJs = remember(source.id) { LegadoLogin.loginJs(source) != null }
 
-    var loggedIn by remember(source.id) { mutableStateOf(LegadoLogin.isLoggedIn(source)) }
-    var v2StateJson by remember(source.id) { mutableStateOf("{}") }
-    var fields by remember(source.id) { mutableStateOf<List<LegadoLogin.Field>>(emptyList()) }
-    val values = remember(source.id) { mutableStateMapOf<String, String>() }
-    val fieldErrors = remember(source.id) { mutableStateMapOf<String, String>() }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var loggedIn by vm::loggedIn
+    var v2StateJson by vm::v2StateJson
+    var fields by vm::fields
+    val values = vm.values
+    val fieldErrors = vm.fieldErrors
+    var busy by vm::busy
+    var message by vm::message
     var openBrowserUrl by remember { mutableStateOf<String?>(null) }
 
     fun loadForm(stateJson: String = v2StateJson) {
@@ -96,9 +98,11 @@ internal fun NovelSourceLoginSheet(
         }
     }
 
-    LaunchedEffect(source.id) { loadForm("{}") }
+    LaunchedEffect(source.id) { if (!vm.formStarted) { vm.formStarted = true; loadForm("{}") } }
+    LaunchedEffect(vm.closeRequested) { if (vm.closeRequested) { vm.closeRequested = false; vm.formStarted = false; onDismiss() } }
+    val dismiss: () -> Unit = { vm.formStarted = false; vm.message = null; onDismiss() }
 
-    GlassBottomSheet(onDismiss, title = "书源登录 · ${source.name}", contentPadding = PaddingValues(horizontal = 16.dp)) {
+    GlassBottomSheet(dismiss, title = "书源登录 · ${source.name}", contentPadding = PaddingValues(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Status row
             Row(
@@ -182,7 +186,7 @@ internal fun NovelSourceLoginSheet(
                                 res.stateJson?.let { v2StateJson = it }
                                 res.message?.let { message = it }
                                 loggedIn = LegadoLogin.isLoggedIn(source)
-                                if (res.close) { onDismiss(); return@launch }
+                                if (res.close) { vm.closeRequested = true; return@launch }
                                 val nextState = res.stateJson
                                 if (nextState != null) loadForm(nextState)
                             } else {
