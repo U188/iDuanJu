@@ -548,27 +548,13 @@ internal fun NovelReviewSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    val scope = rememberCoroutineScope()
-    var summary by remember { mutableStateOf<LegadoReview.Summary?>(null) }
-    var selectedPara by remember { mutableStateOf<Int?>(null) }
-    var detail by remember { mutableStateOf<LegadoReview.DetailPage?>(null) }
-    var busy by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(source.id, chapter.url) {
-        busy = true; error = null
-        try {
-            val s = withContext(Dispatchers.IO) { LegadoReview.summary(source, chapter, bookUrl, bookName) }
-            summary = s
-            val firstPara = s.counts.keys.sorted().firstOrNull()
-            selectedPara = firstPara
-            if (firstPara != null) {
-                detail = withContext(Dispatchers.IO) { LegadoReview.detail(source, chapter, firstPara, s.paraData[firstPara].orEmpty(), 1, bookUrl, bookName) }
-            }
-        } catch (e: Exception) {
-            error = e.message ?: "段评加载失败"
-        } finally { busy = false }
-    }
+    val vm: NovelReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-review-${source.id}-${chapter.url}")
+    LaunchedEffect(vm) { vm.loadOnce(source, chapter, bookUrl, bookName) }
+    val summary = vm.summary
+    val selectedPara = vm.selectedPara
+    val detail = vm.detail
+    val busy = vm.busy
+    val error = vm.error
 
     GlassBottomSheet(onDismiss, title = "本章段评 · ${chapter.title}", contentPadding = PaddingValues(horizontal = 16.dp)) {
         if (busy) GlassLoadingBar(Modifier.padding(vertical = 12.dp))
@@ -579,13 +565,7 @@ internal fun NovelReviewSheet(
                 for ((idx, cnt) in paras) {
                     val label = if (idx < 0) "标题 ($cnt)" else "第${idx}段 ($cnt)"
                     ToneChip(label, selectedPara == idx, small = true) {
-                        selectedPara = idx
-                        scope.launch {
-                            busy = true
-                            try {
-                                detail = withContext(Dispatchers.IO) { LegadoReview.detail(source, chapter, idx, summary?.paraData?.get(idx).orEmpty(), 1, bookUrl, bookName) }
-                            } catch (e: Exception) { error = e.message } finally { busy = false }
-                        }
+                        vm.select(source, chapter, idx, bookUrl, bookName)
                     }
                 }
             }
