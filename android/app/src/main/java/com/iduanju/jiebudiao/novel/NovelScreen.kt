@@ -4,27 +4,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import com.iduanju.jiebudiao.ui.components.*
 import com.iduanju.jiebudiao.data.SearchHistoryStore
 import androidx.compose.ui.Modifier
@@ -36,23 +30,17 @@ import androidx.compose.ui.unit.sp
 import com.iduanju.jiebudiao.core.novel.*
 import com.iduanju.jiebudiao.ui.theme.IdjThemeColors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -60,7 +48,7 @@ import java.io.File
  * idj1 `type: "novel"` plugins become synthetic [NovelSource]s (`bookSourceUrl = plugin:<id>`) so 搜索 / 目录 / 正文
  * all go through the shared plugin runtime. Persisted copies of those synthetic rows are dropped first.
  */
-private fun withPluginNovelSources(parsed: List<NovelSource>): List<NovelSource> {
+internal fun withPluginNovelSources(parsed: List<NovelSource>): List<NovelSource> {
     val base = parsed.filter { !it.isPlugin }
     val injected = runCatching {
         com.iduanju.jiebudiao.IdjApp.instance.plugins
@@ -89,7 +77,8 @@ fun NovelScreen(
     val savedRank = remember { prefs.getString("rankSource", null) }
     fun pickSource() = savedRank?.takeIf { id -> sources.any { it.id == id } } ?: sources.firstOrNull()?.id ?: ""
     var selected by remember { mutableStateOf(pickSource()) }
-    var shelfRevision by remember { mutableIntStateOf(0) }
+    val vm: NovelViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel")
+    var shelfRevision by vm::shelfRevision
     val pluginStore = com.iduanju.jiebudiao.IdjApp.instance.plugins
     val adultUnlocked = com.iduanju.jiebudiao.IdjApp.instance.cms.adultUnlocked
     val pluginNovelSig = pluginStore.plugins
@@ -127,7 +116,7 @@ fun NovelScreen(
     suspend fun awaitSources() { if (!sourcesReady) snapshotFlow { sourcesReady }.first { it } }
     var continuingFromShelf by remember { mutableStateOf(false) }
     var bookSource by remember { mutableStateOf("") }
-    val searchResults = remember { NovelSearchResults() }
+    val searchResults = vm.searchResults
     val searchList = rememberLazyListState()
     val rankList = rememberLazyListState()
     var query by remember { mutableStateOf("") }
@@ -149,25 +138,25 @@ fun NovelScreen(
     var localTitle by remember { mutableStateOf("本地小说") }
     var localAuthor by remember { mutableStateOf("") }
     var localBook by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var downloadError by remember { mutableStateOf<String?>(null) }
-    var downloadBusy by remember { mutableStateOf(false) }
-    var downloadDone by remember { mutableIntStateOf(0) }
-    var downloadTotal by remember { mutableIntStateOf(0) }
-    var downloadJob by remember { mutableStateOf<Job?>(null) }
-    var cachedCount by remember { mutableIntStateOf(0) }
+    var busy by vm::busy
+    var error by vm::error
+    var downloadError by vm::downloadError
+    var downloadBusy by vm::downloadBusy
+    var downloadDone by vm::downloadDone
+    var downloadTotal by vm::downloadTotal
+    var downloadJob by vm::downloadJob
+    var cachedCount by vm::cachedCount
     var prefetch by remember { mutableIntStateOf(prefs.getInt("prefetch",3)) }
     var showDownload by remember { mutableStateOf(false) }
     var showSwitch by remember { mutableStateOf(false) }
-    var alternatives by remember { mutableStateOf<List<Pair<NovelSource,NovelHit>>>(emptyList()) }
-    var switchBusy by remember { mutableStateOf(false) }
-    var switchJob by remember { mutableStateOf<Job?>(null) }
-    var readGeneration by remember { mutableIntStateOf(0) }
-    var readJob by remember { mutableStateOf<Job?>(null) }
+    var alternatives by vm::alternatives
+    var switchBusy by vm::switchBusy
+    var switchJob by vm::switchJob
+    var readGeneration by vm::readGeneration
+    var readJob by vm::readJob
     var readerOpen by remember { mutableStateOf(false) }
-    var rankGeneration by remember { mutableIntStateOf(0) }
-    var rankJob by remember { mutableStateOf<Job?>(null) }
+    var rankGeneration by vm::rankGeneration
+    var rankJob by vm::rankJob
     var prefetchJob by remember { mutableStateOf<Job?>(null) }
     var selectedGroup by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(com.iduanju.jiebudiao.BuildConfig.DEBUG && com.iduanju.jiebudiao.ui.UiEvidence.page=="search") }
@@ -186,7 +175,6 @@ fun NovelScreen(
     var font by remember { mutableFloatStateOf(prefs.getFloat("font", 20f)) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    val scope = rememberCoroutineScope()
     val readerState = rememberLazyListState()
     val sourceState = remember { derivedStateOf { val id = if (currentBook == null) selected else bookSource; sources.firstOrNull { it.id == id } } }
     val source = sourceState.value
@@ -314,38 +302,14 @@ fun NovelScreen(
         keyboard?.hide()
         focus.clearFocus()
         searchList.requestScrollToItem(0)
-        searchResults.submit(scope, sources.toList(), query)
+        vm.submitSearch(sources.toList(), query)
     }
     val fullScreen = searching || !shelf || sourcePage || currentBook != null || readerOpen || text.isNotEmpty()
     LaunchedEffect(fullScreen) { if (embedded) onFullScreenChange(fullScreen) }
     DisposableEffect(Unit) { onDispose { if (embedded) onFullScreenChange(false) } }
-    fun work(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true; error = null
-        scope.launch {
-            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "操作失败" }
-            finally { busy = false }
-        }
-    }
-    // Chapter jumps always preempt any slow in-flight chapter load instead of silently dropping clicks.
-    fun launchRead(block: suspend () -> Unit) {
-        readJob?.cancel()
-        val token = ++readGeneration
-        busy = true; error = null
-        readJob = scope.launch {
-            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (token == readGeneration) error = e.message ?: "章节读取失败" }
-            finally { if (token == readGeneration) busy = false }
-        }
-    }
-    // Rank/search jobs are cancellable and generation-scoped. An old source response (including
-    // A → B → A switches) must not replace the newest filter selection or clear its busy state.
-    fun rankWork(block:suspend (Int)->Unit) {
-        rankJob?.cancel();val token=++rankGeneration;busy=true;error=null
-        rankJob=scope.launch {
-            try{block(token)}catch(e:CancellationException){throw e}catch(e:Exception){if(token==rankGeneration)error=e.message?:"操作失败"}
-            finally{if(token==rankGeneration)busy=false}
-        }
-    }
+    fun work(block: suspend () -> Unit) = vm.work(block)
+    fun launchRead(block: suspend () -> Unit) = vm.launchRead(block)
+    fun rankWork(block: suspend (Int) -> Unit) = vm.rankWork(block)
     DisposableEffect(Unit) {
         onDispose {
             rankGeneration++
@@ -455,17 +419,7 @@ fun NovelScreen(
         // scrollToItem forces an immediate remeasure of a changing reader tree.
         readerState.requestScrollToItem(0)
         cachedCount = withContext(Dispatchers.IO) { cache.count(s.id,book.url,toc) }
-        if (prefetch > 0) prefetchJob = scope.launch(Dispatchers.IO) {
-            val speculative=currentCoroutineContext()
-            for(i in NovelPrefetchPlan.indices(index,toc.size,prefetch)) {
-                speculative.ensureActive()
-                try {
-                    cache.load(s.id,book.url,toc[i].url,checkActive={speculative.ensureActive()}) {
-                        NovelSources.content(s,toc[i],toc.getOrNull(i+1)?.url,book.url)
-                    }
-                } catch(e: CancellationException){throw e} catch(_:Exception){ /* one failed neighbor must not starve the rest */ }
-            }
-        }
+        vm.prefetchFrom(cache, s, book.url, toc, index, prefetch)
     }
     fun search(reset: Boolean, cat: NovelCategory? = null) {
         if(searching){keyboard?.hide();focus.clearFocus()}
@@ -551,7 +505,7 @@ fun NovelScreen(
         val end=if(count==null)toc.size else minOf(toc.size,start+count)
         downloadBusy=true;downloadDone=0;downloadTotal=end-start;downloadError=null
         if (error?.contains("频繁") == true || error?.contains("最多") == true) error = null
-        downloadJob=scope.launch {
+        downloadJob=vm.launchTask {
             try {
                 withContext(Dispatchers.IO) { cache.saveBook(s.id,book,toc,metadata) }
                 val batchSize = if (s.supportsContentBatch) s.maxBatchSize.coerceAtLeast(2) else 1
@@ -594,6 +548,17 @@ fun NovelScreen(
             finally { downloadBusy=false }
         }
     }
+    // Saves the book to the shelf (cache + tombstone + plugin sync) and refreshes the shelf.
+    suspend fun persistShelf(book: NovelHit) {
+        withContext(Dispatchers.IO) { cache.saveBook(bookSource, book, chapters, bookDetails); NovelProgressStore.clearDeletedBook(prefs, "web|$bookSource|${book.url}") }
+        com.iduanju.jiebudiao.core.plugin.PluginNovelSource.pluginIdOf(bookSource)?.let { pid ->
+            com.iduanju.jiebudiao.IdjApp.instance.pluginAccounts.syncNovelShelfItemAsync(pid, book.url, true)
+        }
+        shelfRevision++
+    }
+    fun addToShelf(book: NovelHit, openDownload: Boolean) {
+        vm.launchTask { persistShelf(book); if (openDownload) showDownload = true }
+    }
     fun findSources() {
         val target=currentBook ?: return
         val selectedSource = bookSource
@@ -602,7 +567,7 @@ fun NovelScreen(
         showSwitch=true
         if(switchBusy)return
         switchBusy=true;alternatives=known.map { it.source to it.book }
-        switchJob=scope.launch(Dispatchers.Default) {
+        switchJob=vm.launchTask(Dispatchers.Default) {
             try {
                 val accLock = Any()
                 val acc = LinkedHashMap<String, Pair<NovelSource, NovelHit>>()
@@ -660,7 +625,7 @@ fun NovelScreen(
         bookDetails = saved?.details
         chapters = toc
         cachedCount = 0
-        if (toc.isNotEmpty()) scope.launch {
+        if (toc.isNotEmpty()) vm.launchTask {
             val n = withContext(Dispatchers.IO) { cache.count(id, book.url, toc) }
             if (bookSource == id && currentBook?.url == book.url) cachedCount = n
         }
@@ -747,7 +712,7 @@ fun NovelScreen(
                 }
             },
             onPrefetch={i->val sc=source;val b=book;val toc=chapters.toList();prefetchJob?.cancel()
-                if(!localBook&&sc!=null&&b!=null&&prefetch>0)prefetchJob=scope.launch(Dispatchers.IO){val active=currentCoroutineContext();for(n in NovelPrefetchPlan.indices(i,toc.size,prefetch)){active.ensureActive();try{cache.load(sc.id,b.url,toc[n].url,{active.ensureActive()}){NovelSources.content(sc,toc[n],toc.getOrNull(n+1)?.url,b.url)}}catch(e:CancellationException){throw e}catch(_:Exception){}}}}
+                if(!localBook&&sc!=null&&b!=null&&prefetch>0)vm.prefetchFrom(cache,sc,b.url,toc,i,prefetch)}
         )
     }
     if (!sourcePage && currentBook != null && !readerOpen && text.isEmpty()) {
@@ -794,32 +759,14 @@ fun NovelScreen(
             sourceCount = knownSourceCount,
             onBack = { back() },
             onSwitch = { findSources() },
-            onAdd = {
-                scope.launch {
-                    withContext(Dispatchers.IO) { cache.saveBook(bookSource, book, chapters, bookDetails); NovelProgressStore.clearDeletedBook(prefs, "web|$bookSource|${book.url}") }
-                    com.iduanju.jiebudiao.core.plugin.PluginNovelSource.pluginIdOf(bookSource)?.let { pid ->
-                        com.iduanju.jiebudiao.IdjApp.instance.pluginAccounts.syncNovelShelfItemAsync(pid, book.url, true)
-                    }
-                    shelfRevision++
-                }
-            },
+            onAdd = { addToShelf(book, openDownload = false) },
             onDownload = {
                 if (source?.isMedia == true) error = "媒体离线下载尚未实现，请使用原生播放"
-                else scope.launch {
-                    withContext(Dispatchers.IO) { cache.saveBook(bookSource, book, chapters, bookDetails); NovelProgressStore.clearDeletedBook(prefs, "web|$bookSource|${book.url}") }
-                    com.iduanju.jiebudiao.core.plugin.PluginNovelSource.pluginIdOf(bookSource)?.let { pid ->
-                        com.iduanju.jiebudiao.IdjApp.instance.pluginAccounts.syncNovelShelfItemAsync(pid, book.url, true)
-                    }
-                    shelfRevision++; showDownload = true
-                }
+                else addToShelf(book, openDownload = true)
             },
             onRead = { requestedChapter ->
                 launchRead {
-                    withContext(Dispatchers.IO) { cache.saveBook(bookSource, book, chapters, bookDetails); NovelProgressStore.clearDeletedBook(prefs, "web|$bookSource|${book.url}") }
-                    com.iduanju.jiebudiao.core.plugin.PluginNovelSource.pluginIdOf(bookSource)?.let { pid ->
-                        com.iduanju.jiebudiao.IdjApp.instance.pluginAccounts.syncNovelShelfItemAsync(pid, book.url, true)
-                    }
-                    shelfRevision++
+                    persistShelf(book)
                     val savedRec = NovelProgressStore.readAll(prefs)["$bookSource|${book.url}"]
                     val last = runCatching { JSONObject(prefs.getString("last", "{}")!!) }.getOrDefault(JSONObject())
                     val index = when {
@@ -882,7 +829,7 @@ fun NovelScreen(
                                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                                 .background(c.card)
                                 .clickable {
-                                    scope.launch {
+                                    vm.launchTask {
                                         val ok = withContext(Dispatchers.IO) {
                                             com.iduanju.jiebudiao.IdjApp.instance.pluginAccounts.adoptCloudShelfItem(pid, row)
                                         }
@@ -936,7 +883,7 @@ fun NovelScreen(
                 onDelete = { targets ->
                     val gone = targets.mapTo(HashSet()) { it.key }
                     shelfEntries = shelfEntries.filterNot { it.key in gone }
-                    scope.launch {
+                    vm.launchTask {
                         // A cached book is one file per chapter.
                         withContext(NonCancellable + Dispatchers.IO) {
                             val last = runCatching { JSONObject(prefs.getString("last", "{}")!!) }.getOrDefault(JSONObject())
@@ -1218,392 +1165,3 @@ fun NovelScreen(
     }
 }
 
-/**
- * Keep rendering out of the state/effect setup method. Inlining the whole library into NovelScreen
- * produces a very large DEX method whose register moves fail ART verification on Android 15.
- * These deliberately non-inline composition boundaries also keep the library layout in its own method.
- */
-@Composable
-private fun NovelScreenBody(content: @Composable () -> Unit) = content()
-
-@Composable
-private fun NovelLibraryLayout(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = modifier, content = content)
-}
-
-private val Blanks=Regex("\\s+")
-
-/** 书源 picker of the rank page: a menu, or a searchable sheet once a collection would make the menu thousands of rows. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SourcePicker(open: Boolean, sources: List<NovelSource>, enabledCount: Int, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    if (enabledCount <= 24) {
-        GlassMenu(open, onDismiss) { sources.filter { it.enabled }.forEach { sc -> GlassMenuItem(sc.name, selected = sc.id == selected) { onPick(sc.id) } } }
-        return
-    }
-    if (!open) return
-    val enabled = remember(enabledCount) { sources.filter { it.enabled } }
-    var filter by remember { mutableStateOf("") }
-    val shown = remember(enabled, filter) { val f = filter.trim(); if (f.isEmpty()) enabled else enabled.filter { it.name.contains(f, ignoreCase = true) } }
-    val state = rememberLazyListState((enabled.indexOfFirst { it.id == selected } - 2).coerceAtLeast(0))
-    GlassBottomSheet(onDismiss, title = "选择书源", contentPadding = PaddingValues(horizontal = 16.dp)) {
-        GlassSearchField(filter, { filter = it }, Modifier.padding(bottom = 8.dp), placeholder = "搜索书源")
-        LazyColumn(Modifier.fillMaxWidth().height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.58f), state = state) {
-            items(shown, key = { it.id }, contentType = { "source" }) { sc -> SelectRow(sc.name, sc.id == selected) { onPick(sc.id) } }
-        }
-    }
-}
-
-/** Own scope: typing recomposes the search page only, never the whole [NovelScreen]. */
-@Composable
-private fun ColumnScope.NovelSearchPage(
-    query: () -> String,
-    onQuery: (String) -> Unit,
-    results: NovelSearchResults,
-    history: SearchHistoryStore,
-    list: LazyListState,
-    pinned: Boolean,
-    enabledSources: Int,
-    error: String?,
-    onSubmit: () -> Unit,
-    onBack: () -> Unit,
-    onSources: () -> Unit,
-    onOpen: (String, NovelHit) -> Unit,
-) {
-    val c = IdjThemeColors
-    val inFlight = results.running && results.finished < results.total
-    val showHistory = query().isBlank()
-    Box(Modifier.fillMaxWidth().dsPinned(pinned).statusBarsPadding()) {
-        NovelSearchTopBar(
-            value = query(),
-            enabledSources = enabledSources,
-            onValue = onQuery,
-            onSubmit = onSubmit,
-            onBack = onBack,
-            onSources = onSources,
-        )
-    }
-    error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) }
-    if (results.total > 0 && !showHistory) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 2.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (inFlight) Box(Modifier.size(6.dp).clip(CircleShape).background(c.accent))
-                Text(
-                    if (inFlight) "正在搜索 ${results.finished} / ${results.total} 个书源 · ${results.groups.size} 本"
-                    else "共 ${results.groups.size} 本 · 已搜索 ${results.finished}/${results.total} 个书源",
-                    color = c.secondary,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.weight(1f))
-                if (results.failures > 0) Text("${results.failures} 个失败", color = c.accentWarm, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                if (inFlight) {
-                    Text(
-                        "停止",
-                        color = c.danger,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(CircleShape).clickable { results.stop() }.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            if (inFlight) {
-                Spacer(Modifier.height(7.dp))
-                DSProgressBar(results.finished.toFloat() / results.total)
-            }
-        }
-    }
-    LazyColumn(state = list, modifier = Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp)) {
-        if (showHistory && history.entries.isNotEmpty()) {
-            item(key = "search-history") {
-                SearchHistorySection(history.entries, "novel", onPick = { term -> onQuery(term); onSubmit() },
-                    onRemove = history::remove, onClear = history::clear, modifier = Modifier.padding(horizontal = 18.dp))
-            }
-        } else if (showHistory || results.groups.isEmpty()) {
-            if (inFlight && !showHistory) items(6, key = { "skeleton$it" }, contentType = { "skeleton" }) { RowSkeleton(Modifier.padding(horizontal = 18.dp, vertical = 5.dp)) }
-            else item(key = "empty") {
-                EmptyNovel(
-                    if (results.total > 0 && !showHistory) "没有找到书籍" else "搜索你的下一本书",
-                    "输入书名或作者，同时搜索已启用的书源，相同书籍会自动合并。",
-                )
-            }
-        }
-        itemsIndexed(if (showHistory) emptyList() else results.groups, key = { _, m -> m.first.source.id + "|" + m.first.book.url }, contentType = { i, _ -> if (i == 0) "lead" else "book" }) { index, match ->
-            val edition = match.first
-            if (index > 0) Hairline(Modifier.padding(start = if (index == 1) 18.dp else 89.dp, end = 18.dp))
-            NovelSearchRow(
-                book = edition.book,
-                query = query(),
-                sourceName = edition.source.name,
-                sourceCount = match.editions.size,
-                lead = index == 0,
-            ) { onOpen(edition.source.id, edition.book) }
-        }
-    }
-}
-
-/** One sheet for every import path; results stay in the sheet as a banner (iOS NovelImportSheet). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NovelImportSheet(
-    text: MutableState<String>,
-    busy: Boolean,
-    result: String?,
-    error: String?,
-    onFile: () -> Unit,
-    onDismiss: () -> Unit,
-    onImport: () -> Unit,
-) {
-    val c = IdjThemeColors
-    val context = LocalContext.current
-    fun paste() {
-        val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        text.value = clip.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-    }
-    GlassBottomSheet(onDismiss, Modifier.testTag("novel.import.sheet"), contentPadding = PaddingValues(0.dp)) {
-        // Inside the sheet's own window: the keyboard of this field, not of the page behind.
-        val keyboard = LocalSoftwareKeyboardController.current
-        val focus = LocalFocusManager.current
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("导入书籍与书源", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            RoundIconButton(Icons.Rounded.Close, "关闭", onClick = onDismiss)
-        }
-        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            ImportLabel("书籍")
-            ImportGroup { ImportRow(Icons.Rounded.MenuBook, "导入本地书籍", "TXT · UTF-8 / GB18030 / UTF-16", onFile) }
-            ImportLabel("书源")
-            GlassTextField(
-                text.value, { text.value = it }, placeholder = "粘贴书源网址或 JSON", singleLine = false, maxLines = 3, minHeight = 48.dp,
-                trailing = { MiniButton("粘贴", ::paste) },
-            )
-            GlassButton(
-                if (busy) "正在导入…" else "导入书源", Modifier.padding(top = 10.dp).fillMaxWidth(), size = ButtonSize.Large, icon = Icons.Rounded.Add,
-                enabled = busy || text.value.isNotBlank(), loading = busy,
-            ) {
-                focus.clearFocus()
-                keyboard?.hide()
-                onImport()
-            }
-            Spacer(Modifier.height(10.dp))
-            ImportGroup {
-                ImportRow(Icons.Rounded.ContentPaste, "从剪贴板导入", onClick = ::paste)
-                Hairline()
-                ImportRow(Icons.Rounded.FolderOpen, "从文件导入书源", onClick = onFile)
-            }
-            result?.let { ImportBanner(it, ok = true) }
-            error?.let { ImportBanner(it, ok = false) }
-            Text(
-                "支持 Legado 文本、有声、漫画/图文、下载、视频书源、单文件 .js 书源与 RSS 订阅。书源与阅读记录仅保存在当前设备。",
-                color = c.tertiary, fontSize = 12.sp, lineHeight = 19.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImportLabel(text: String) =
-    Text(text, color = IdjThemeColors.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
-
-@Composable
-private fun ImportGroup(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IdjThemeColors.glass).padding(horizontal = 14.dp), content = content)
-
-@Composable
-private fun ImportRow(icon: ImageVector, title: String, note: String? = null, onClick: () -> Unit) {
-    val c = IdjThemeColors
-    Row(
-        Modifier.fillMaxWidth().pressClick(0.98f, onClick = onClick).heightIn(min = 62.dp).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        IconWell(icon, 40.dp, 12.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            if (note != null) Text(note, color = c.secondary, fontSize = 12.sp)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = c.tertiary)
-    }
-}
-
-@Composable
-private fun ImportBanner(text: String, ok: Boolean) {
-    val c = IdjThemeColors
-    val ink = if (ok) c.ok else c.accentWarm
-    Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (ok) c.okSoft else c.warmSoft).padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null, Modifier.size(18.dp), tint = ink)
-        Text(text, color = ink, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-    }
-}
-
-/**
- * Parsed 书源 of the last stored JSON. A collection can be megabytes and the home pager recreates the novel page on every
- * visit, so it is parsed once, and written back off the main thread in order.
- */
-private object SourceMemo {
-    private val saver = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    private var raw: String? = null
-    private var list: List<NovelSource> = emptyList()
-    private var pending: List<NovelSource>? = null
-
-    @Synchronized fun peek(text: String): List<NovelSource>? = pending ?: if (text == raw) list else null
-    @Synchronized private fun put(text: String, sources: List<NovelSource>) { raw = text; list = sources }
-    @Synchronized private fun pend(sources: List<NovelSource>) { pending = sources }
-    @Synchronized private fun settle(sources: List<NovelSource>) { if (pending === sources) pending = null }
-
-    fun parse(text: String): List<NovelSource> =
-        peek(text) ?: runCatching { NovelSources.import(text) }.getOrDefault(emptyList()).also { put(text, it) }
-
-    fun save(prefs: android.content.SharedPreferences, sources: List<NovelSource>): Job {
-        pend(sources)
-        return saver.launch {
-            try {
-                val text = JSONArray(sources.map { it.json }).toString()
-                put(text, sources)
-                prefs.edit().putString("sources", text).apply()
-            } finally { settle(sources) }
-        }
-    }
-    @Synchronized fun invalidate() { raw = null; list = emptyList(); pending = null }
-}
-
-/** [NovelCache.books] parses every saved 目录 (thousands of rows per book): reuse the result until a book.json changes. */
-private object ShelfMemo {
-    private var stamp: String? = null
-    private var list = java.lang.ref.SoftReference<List<NovelCache.Saved>>(null)
-
-    @Synchronized fun invalidate() { stamp = null; list = java.lang.ref.SoftReference(null) }
-
-    @Synchronized fun books(cache: NovelCache, root: File): List<NovelCache.Saved> {
-        val now = root.listFiles().orEmpty().mapNotNull { dir ->
-            File(dir, "book.json").let { f -> if (f.isFile) "${dir.name}:${f.lastModified()}:${f.length()}" else null }
-        }.sorted().joinToString("|")
-        list.get()?.let { if (now == stamp) return it }
-        return cache.books().also { list = java.lang.ref.SoftReference(it); stamp = now }
-    }
-
-    /** Small shelves load with the first frame; a big one would freeze it. */
-    fun heavy(root: File): Boolean = root.listFiles().orEmpty().sumOf { File(it, "book.json").length() } > 1_500_000L
-}
-
-/** Notifies live NovelScreen instances to reload sources, shelf & reading progress after WebDAV/.idjbackup restore. */
-object NovelSyncBus {
-    var revision by mutableIntStateOf(0)
-        private set
-
-    fun notifySynced() {
-        SourceMemo.invalidate()
-        ShelfMemo.invalidate()
-        revision++
-    }
-}
-
-/** Per-book novel reading progress & LWW deletion tombstones persisted in `SharedPreferences("novel")`. */
-object NovelProgressStore {
-    const val KEY_BOOK_PROGRESS = "bookProgress"
-    const val KEY_SHELF_META = "shelfMeta"
-
-    data class Record(
-        val chapter: Int,
-        val offset: Int,
-        val updatedAt: Long,
-        val chapterTitle: String = "",
-    )
-
-    fun readAll(prefs: android.content.SharedPreferences): MutableMap<String, Record> {
-        val out = LinkedHashMap<String, Record>()
-        runCatching {
-            val obj = JSONObject(prefs.getString(KEY_BOOK_PROGRESS, "{}") ?: "{}")
-            obj.keys().forEach { k ->
-                val v = obj.optJSONObject(k) ?: return@forEach
-                out[k] = Record(
-                    chapter = v.optInt("chapter", 0),
-                    offset = v.optInt("offset", 0),
-                    updatedAt = v.optLong("updatedAt", 0L),
-                    chapterTitle = v.optString("chapterTitle"),
-                )
-            }
-        }
-        return out
-    }
-
-    fun writeAll(prefs: android.content.SharedPreferences, map: Map<String, Record>) {
-        val obj = JSONObject()
-        map.forEach { (k, r) ->
-            obj.put(
-                k,
-                JSONObject()
-                    .put("chapter", r.chapter)
-                    .put("offset", r.offset)
-                    .put("updatedAt", r.updatedAt)
-                    .put("chapterTitle", r.chapterTitle),
-            )
-        }
-        prefs.edit().putString(KEY_BOOK_PROGRESS, obj.toString()).commit()
-    }
-
-    fun readDeletedBooks(prefs: android.content.SharedPreferences): MutableMap<String, Long> {
-        val out = LinkedHashMap<String, Long>()
-        runCatching {
-            val root = JSONObject(prefs.getString(KEY_SHELF_META, "{}") ?: "{}")
-            val del = root.optJSONObject("deletedBooks") ?: return@runCatching
-            del.keys().forEach { k -> out[k] = del.optLong(k, 0L) }
-        }
-        return out
-    }
-
-    fun writeDeletedBooks(prefs: android.content.SharedPreferences, map: Map<String, Long>) {
-        val trimmed = if (map.size > 400) map.entries.sortedByDescending { it.value }.take(400) else map.entries.toList()
-        val del = JSONObject()
-        trimmed.forEach { (k, v) -> del.put(k, v) }
-        prefs.edit().putString(KEY_SHELF_META, JSONObject().put("deletedBooks", del).toString()).commit()
-    }
-
-    fun clearDeletedBook(prefs: android.content.SharedPreferences, canonicalKey: String) {
-        val del = readDeletedBooks(prefs)
-        if (del.remove(canonicalKey) != null) writeDeletedBooks(prefs, del)
-    }
-
-    fun record(
-        prefs: android.content.SharedPreferences,
-        progressKey: String,
-        canonicalKey: String,
-        chapter: Int,
-        offset: Int,
-        chapterTitle: String = "",
-    ) {
-        val del = readDeletedBooks(prefs)
-        val prevDel = del.remove(canonicalKey) ?: 0L
-        val now = maxOf(System.currentTimeMillis(), prevDel + 1L)
-        val all = readAll(prefs)
-        all[progressKey] = Record(chapter = chapter.coerceAtLeast(0), offset = offset.coerceAtLeast(0), updatedAt = now, chapterTitle = chapterTitle)
-        writeAll(prefs, all)
-        if (prevDel > 0L) writeDeletedBooks(prefs, del)
-        // Plugin-served books also push the chapter position to the site's official bookshelf (throttled).
-        val split = progressKey.indexOf('|')
-        if (split > 0) {
-            runCatching {
-                com.iduanju.jiebudiao.core.novel.NovelSources.onProgress?.invoke(
-                    progressKey.substring(0, split), progressKey.substring(split + 1), chapter, chapterTitle,
-                )
-            }
-        }
-    }
-
-    fun markDeleted(
-        prefs: android.content.SharedPreferences,
-        progressKey: String,
-        canonicalKey: String,
-        addedAtMs: Long = 0L,
-    ) {
-        val all = readAll(prefs)
-        val removed = all.remove(progressKey)
-        val del = readDeletedBooks(prefs)
-        val ts = maxOf(System.currentTimeMillis(), addedAtMs + 1L, (removed?.updatedAt ?: 0L) + 1L, (del[canonicalKey] ?: 0L) + 1L)
-        del[canonicalKey] = ts
-        writeAll(prefs, all)
-        writeDeletedBooks(prefs, del)
-    }
-}
