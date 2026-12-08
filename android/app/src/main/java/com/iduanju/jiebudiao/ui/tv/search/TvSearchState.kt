@@ -1,5 +1,9 @@
 package com.iduanju.jiebudiao.ui.tv.search
 
+import kotlinx.coroutines.launch
+
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +19,9 @@ import kotlinx.coroutines.coroutineScope
 
 /** 搜索页状态：查询串、秒选片源、联想、结果与热搜；返回时原样保留（开发说明 §4 第 8 条）。 */
 class TvSearchState : ViewModel() {
+    /** UI entry point: runs in viewModelScope so rotation never cancels paging. */
+    fun searchAsync(sources: List<TvSource>, more: Boolean = false) = viewModelScope.launch { search(sources, more) }
+
     var query by mutableStateOf("")
     var sourceId by mutableStateOf<String?>(null)
     val items = mutableStateListOf<HGSeries>()

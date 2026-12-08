@@ -57,7 +57,6 @@ fun TvSearchScreen(vm: TvSearchState = viewModel()) {
     val app = IdjApp.instance
     val sources = remember(app.plugins.plugins.toList(), app.cms.adultUnlocked) { TvSourceRepo.enabled() }
     val navigate = LocalTvNavigate.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val open: (String) -> Unit = { vm.rememberQuery(); navigate(Routes.detail(it)) }
     LaunchedEffect(sources) { vm.loadHot(sources) }
     SearchAutoSubmit(vm, sources)
@@ -69,7 +68,7 @@ fun TvSearchScreen(vm: TvSearchState = viewModel()) {
                 horizontalArrangement = Arrangement.spacedBy(TvDimens.spaceXxl),
             ) {
                 SearchSide(vm, sources, vm::submit)
-                SearchMain(vm, sources, open, Modifier.weight(1f)) { scope.launch { vm.search(sources, more = true) } }
+                SearchMain(vm, sources, open, Modifier.weight(1f)) { vm.searchAsync(sources, more = true) }
             }
         }
     }

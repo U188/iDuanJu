@@ -16,7 +16,6 @@ import com.iduanju.jiebudiao.ui.tv.source.TvBoard
 import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +104,6 @@ private fun RankPanel(vm: TvDiscoverState, sources: List<TvSource>, open: (Strin
     LaunchedEffect(source, board?.id, retry, boardResult) {
         if (!isActor && board != null) vm.loadRank(source, board.id)
     }
-    val scope = rememberCoroutineScope()
     val current = board != null && !isActor && vm.rankIsCurrent(source, board.id)
     val ready = current && vm.rankItems.isNotEmpty()
     val reveal = rememberTvResultReveal(source to board?.id, ready)
@@ -128,7 +126,7 @@ private fun RankPanel(vm: TvDiscoverState, sources: List<TvSource>, open: (Strin
                 if (vm.rankHasMore) {
                     vm.rankError?.let { Text(it, color = IdjThemeColors.secondary) }
                     TvButton("discover:rank:more", if (vm.rankLoading) "加载中…" else if (vm.rankError != null) "重试" else "加载更多剧集",
-                        onClick = { scope.launch { vm.loadRank(source, board.id, more = true) } })
+                        onClick = { vm.loadRankAsync(source, board.id, more = true) })
                 }
             }
         }
@@ -142,7 +140,6 @@ private fun FilterPanel(vm: TvDiscoverState, sources: List<TvSource>, open: (Str
         TvEmptyState(title = "暂无已启用的片源", message = "到「我的 → 片源管理」启用片源后再来筛选")
         return
     }
-    val scope = rememberCoroutineScope()
     DiscoverFilterPanel(vm, source, onReset = vm::resetFilters, onOpen = open,
-        onMore = { scope.launch { vm.loadFiltered(source, more = true) } })
+        onMore = { vm.loadFilteredAsync(source, more = true) })
 }

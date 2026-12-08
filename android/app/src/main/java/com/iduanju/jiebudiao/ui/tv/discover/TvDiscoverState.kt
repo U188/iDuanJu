@@ -1,5 +1,9 @@
 package com.iduanju.jiebudiao.ui.tv.discover
 
+import kotlinx.coroutines.launch
+
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -26,6 +30,10 @@ const val DISCOVER_ALL_OPTION = "all"
  */
 @Stable
 class TvDiscoverState : androidx.lifecycle.ViewModel() {
+    /** UI entry points: run in viewModelScope so rotation never cancels paging. */
+    fun loadRankAsync(source: TvSource, board: String, more: Boolean = false) = viewModelScope.launch { loadRank(source, board, more) }
+    fun loadFilteredAsync(source: TvSource, more: Boolean = false) = viewModelScope.launch { loadFiltered(source, more) }
+
     var mode by mutableStateOf(TvDiscoverMode.Rank)
     var sourceId by mutableStateOf<String?>(null)
     var boardId by mutableStateOf<String?>(null)
