@@ -52,7 +52,7 @@ private object ActorRanking {
     /** App-lifetime scope: list state lives here, so rotation/navigation never cancels a page load. */
     private val asyncScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     var refreshing by mutableStateOf(false)
-    fun loadAsync(refresh: Boolean = false) = asyncScope.launch { load(refresh) }
+    fun loadAsync(refresh: Boolean = false) { if (!refresh && busy) return; asyncScope.launch { load(refresh) } }
     fun refreshAsync() { if (busy) return; asyncScope.launch { refreshing = true; try { load(refresh = true) } finally { refreshing = false } } }
     val actors = mutableStateListOf<HGRankedActor>()
     var date by mutableStateOf("")
