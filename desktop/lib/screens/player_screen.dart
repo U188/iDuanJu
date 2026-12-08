@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../core/app_controller.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/skeleton_kit.dart';
@@ -622,7 +623,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       opacity: (!ctrl.videoFirstFrameReady || ctrl.loadingPlayer) && ctrl.playerError == null
                           ? 1.0
                           : 0.0,
-                      duration: ctrl.videoFirstFrameReady ? const Duration(milliseconds: 220) : Duration.zero,
+                      duration: ctrl.videoFirstFrameReady ? IdjMotionTokens.state : Duration.zero,
                       child: Container(
                         color: const Color(0xFF0A0A0C),
                         child: Stack(

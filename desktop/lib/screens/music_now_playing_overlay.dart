@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/app_controller.dart';
 import '../core/models.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/motion_kit.dart';
@@ -692,7 +693,7 @@ class _MusicNowPlayingBodyState extends State<MusicNowPlayingBody>
 
                   // Expandable Studio EQ Preset Selector
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
+                    duration: IdjMotionTokens.state,
                     curve: Curves.easeOutCubic,
                     child: _eqPanelOpen
                         ? Padding(
@@ -962,7 +963,7 @@ class _MusicNowPlayingBodyState extends State<MusicNowPlayingBody>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 220),
+                            duration: IdjMotionTokens.state,
                             curve: Curves.easeOutCubic,
                             style: TextStyle(
                               fontFamily: IdjFonts.primarySans(ctrl.settings.fontPreset),
@@ -978,7 +979,7 @@ class _MusicNowPlayingBodyState extends State<MusicNowPlayingBody>
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 220),
+                                duration: IdjMotionTokens.state,
                                 style: TextStyle(
                                   fontFamily: IdjFonts.primarySans(ctrl.settings.fontPreset),
                                   fontFamilyFallback: IdjFonts.sansFallback(ctrl.settings.fontPreset),

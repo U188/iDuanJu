@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
+import 'design_tokens.dart';
 import 'idj_theme.dart';
 
 /// Draws a delicate round-cap hand-drawn dashed sketch rim (1:1 with SwiftUI `StrokeStyle(lineWidth: 1, lineCap: .round, dash: [5.5, 3.8])`).
@@ -970,7 +971,7 @@ class YMSegmentedTabs extends StatelessWidget {
                   child: GestureDetector(
                     onTap: () => onChanged(i),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
+                      duration: IdjMotionTokens.press,
                       padding: const EdgeInsets.symmetric(horizontal: 13),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(

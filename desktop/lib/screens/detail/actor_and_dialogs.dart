@@ -40,7 +40,7 @@ class _ActorProfileScreenState extends State<ActorProfileScreen> {
       color: c.bg,
       child: LayoutBuilder(
         builder: (context, box) {
-          final cols = box.maxWidth >= 1360 ? 6 : (box.maxWidth >= 1040 ? 5 : 4);
+          final cols = IdjBreakpoints.gridColumns(box.maxWidth);
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/app_controller.dart';
 import '../core/models.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/skeleton_kit.dart';
@@ -185,7 +186,7 @@ class _MusicScreenState extends State<MusicScreen> {
           const SizedBox(height: 18),
           Expanded(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
+              duration: IdjMotionTokens.state,
               switchInCurve: Curves.easeOutCubic,
               child: KeyedSubtree(
                 key: ValueKey('ms_${_openedCollectionTitle ?? ""}_${_showingSearch}_$_subTab'),
@@ -217,7 +218,7 @@ class _MusicScreenState extends State<MusicScreen> {
     if (ctrl.loadingMusicHub && ctrl.musicPlaylists.isEmpty && ctrl.musicDailyTracks.isEmpty) {
       return LayoutBuilder(
         builder: (_, box) {
-          final cols = box.maxWidth >= 1200 ? 6 : (box.maxWidth >= 900 ? 5 : 4);
+          final cols = IdjBreakpoints.gridColumns(box.maxWidth);
           return YMMusicDiscoverSkeleton(columns: cols);
         },
       );
@@ -229,7 +230,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
     return LayoutBuilder(
       builder: (context, box) {
-        final cols = box.maxWidth >= 1200 ? 6 : (box.maxWidth >= 900 ? 5 : 4);
+        final cols = IdjBreakpoints.gridColumns(box.maxWidth);
         return CustomScrollView(
           slivers: [
             // Top Hero Row: Daily Rec + Personal FM + Perforated `今日乐签`

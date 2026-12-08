@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import '../core/app_controller.dart';
 import '../core/models.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/skeleton_kit.dart';
@@ -479,7 +480,7 @@ class _TvBoxScreenState extends State<TvBoxScreen> {
 
                 // Slide-out Glass Channel Drawer over Immersive Live Video
                 AnimatedPositioned(
-                  duration: const Duration(milliseconds: 220),
+                  duration: IdjMotionTokens.state,
                   curve: Curves.easeOutCubic,
                   top: 66,
                   bottom: 20,
@@ -1080,7 +1081,7 @@ class _ComicScreenState extends State<ComicScreen> {
     if (_mode != _ComicMode.webtoon && _pageCtrl.hasClients) {
       _pageCtrl.animateToPage(
         target,
-        duration: const Duration(milliseconds: 220),
+        duration: IdjMotionTokens.state,
         curve: Curves.easeOutCubic,
       );
     }
@@ -1343,7 +1344,7 @@ class _ComicScreenState extends State<ComicScreen> {
             children: [
               // Main Lazy Comic Stage (smoothly yields right margin when chapter drawer opens)
               AnimatedPadding(
-                duration: const Duration(milliseconds: 220),
+                duration: IdjMotionTokens.state,
                 curve: Curves.easeOutCubic,
                 padding: EdgeInsets.fromLTRB(
                   immersive ? 12 : 88,
@@ -1700,7 +1701,7 @@ class _ComicScreenState extends State<ComicScreen> {
 
               // Slide-out Chapter Directory Drawer
               AnimatedPositioned(
-                duration: const Duration(milliseconds: 220),
+                duration: IdjMotionTokens.state,
                 curve: Curves.easeOutCubic,
                 top: immersive ? 58 : 102,
                 bottom: 72,

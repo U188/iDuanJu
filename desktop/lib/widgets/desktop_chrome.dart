@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 import '../core/app_controller.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 
@@ -146,7 +147,7 @@ class _HorizontalWheelScrollViewState extends State<HorizontalWheelScrollView> {
     final target = (_ctrl.offset + delta).clamp(0.0, max);
     _ctrl.animateTo(
       target,
-      duration: const Duration(milliseconds: 220),
+      duration: IdjMotionTokens.state,
       curve: Curves.easeOutCubic,
     );
   }
@@ -664,7 +665,7 @@ class _YMAsyncButtonState extends State<YMAsyncButton> {
         child: GestureDetector(
           onTap: isBusy ? null : _handleTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: IdjMotionTokens.press,
             height: widget.height,
             padding: widget.padding,
             alignment: Alignment.center,

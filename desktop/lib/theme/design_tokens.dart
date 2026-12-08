@@ -13,6 +13,18 @@ abstract final class IdjSpacing {
   const IdjSpacing._();
 }
 
+/// Width breakpoints shared with `shared/ui/design-tokens.json`.
+abstract final class IdjBreakpoints {
+  static const double medium = 960;
+  static const double expanded = 1280;
+
+  /// Grid columns: [min] below [medium], +1 from [medium], +2 from [expanded].
+  static int gridColumns(double width, {int min = 4}) =>
+      min + (width >= medium ? 1 : 0) + (width >= expanded ? 1 : 0);
+
+  const IdjBreakpoints._();
+}
+
 abstract final class IdjRadii {
   static const double small = 8;
   static const double medium = 14;

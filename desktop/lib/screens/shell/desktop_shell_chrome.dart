@@ -808,42 +808,46 @@ extension _DesktopShellChromeExt on _DesktopShellState {
     String currentLabel,
   ) async {
     final textCtrl = TextEditingController(text: ctrl.settings.homeAliases[sourceId] ?? currentLabel);
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.elevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: c.hairline),
-        ),
-        title: Text(
-          '修改顶栏短别名',
-          style: TextStyle(color: c.text, fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        content: SizedBox(
-          width: 340,
-          child: YMTextField(controller: textCtrl, placeholder: '输入短别名（留空恢复原名）…', leadingIcon: Icons.edit_outlined),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              ctrl.setHomeSourceAlias(sourceId, null);
-              Navigator.of(ctx).pop();
-            },
-            child: Text('恢复原名', style: TextStyle(color: c.secondary)),
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: c.elevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: c.hairline),
           ),
-          TextButton(
-            onPressed: () {
-              ctrl.setHomeSourceAlias(sourceId, textCtrl.text);
-              Navigator.of(ctx).pop();
-            },
-            child: Text(
-              '保存',
-              style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+          title: Text(
+            '修改顶栏短别名',
+            style: TextStyle(color: c.text, fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          content: SizedBox(
+            width: 340,
+            child: YMTextField(controller: textCtrl, placeholder: '输入短别名（留空恢复原名）…', leadingIcon: Icons.edit_outlined),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                ctrl.setHomeSourceAlias(sourceId, null);
+                Navigator.of(ctx).pop();
+              },
+              child: Text('恢复原名', style: TextStyle(color: c.secondary)),
             ),
-          ),
-        ],
-      ),
-    );
+            TextButton(
+              onPressed: () {
+                ctrl.setHomeSourceAlias(sourceId, textCtrl.text);
+                Navigator.of(ctx).pop();
+              },
+              child: Text(
+                '保存',
+                style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      textCtrl.dispose();
+    }
   }
 }

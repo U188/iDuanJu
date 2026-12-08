@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_controller.dart';
 import '../core/search_grouper.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/motion_kit.dart';
@@ -415,7 +416,7 @@ class _DesktopShellState extends State<DesktopShell> {
                             child: IgnorePointer(
                               ignoring: !ctrl.showOnboarding,
                               child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 220),
+                                duration: IdjMotionTokens.state,
                                 switchInCurve: Curves.easeOutCubic,
                                 transitionBuilder: _modalFadeScaleTransition,
                                 child: ctrl.showOnboarding
@@ -582,7 +583,7 @@ class _DesktopShellState extends State<DesktopShell> {
           child: IgnorePointer(
             ignoring: !inPlayer,
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
+              duration: IdjMotionTokens.state,
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: inPlayer

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/app_controller.dart';
 import '../core/models.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/skeleton_kit.dart';
@@ -82,7 +83,7 @@ class _RankBoardTab extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, box) {
-        final cols = box.maxWidth >= 1220 ? 5 : (box.maxWidth >= 920 ? 4 : 3);
+        final cols = IdjBreakpoints.gridColumns(box.maxWidth, min: 3);
         final topItems = items.take(cols).toList();
         final restItems = items.length > cols ? items.sublist(cols) : const <MediaItem>[];
 
@@ -337,7 +338,7 @@ class _MultiFilterTab extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, box) {
-        final cols = box.maxWidth >= 1280 ? 6 : (box.maxWidth >= 980 ? 5 : 4);
+        final cols = IdjBreakpoints.gridColumns(box.maxWidth);
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(

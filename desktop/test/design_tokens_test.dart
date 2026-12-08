@@ -18,6 +18,14 @@ void main() {
     );
   });
 
+  test('grid columns step at shared breakpoints', () {
+    expect([IdjBreakpoints.medium, IdjBreakpoints.expanded], [960.0, 1280.0]);
+    expect(IdjBreakpoints.gridColumns(800), 4);
+    expect(IdjBreakpoints.gridColumns(960), 5);
+    expect(IdjBreakpoints.gridColumns(1280), 6);
+    expect(IdjBreakpoints.gridColumns(1000, min: 3), 4);
+  });
+
   test('exposes the approved radius scale', () {
     expect(
       [IdjRadii.small, IdjRadii.medium, IdjRadii.large, IdjRadii.floating],

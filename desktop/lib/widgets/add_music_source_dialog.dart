@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/app_controller.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import 'desktop_chrome.dart';
@@ -396,7 +397,7 @@ class _AddMusicSourceDialogState extends State<AddMusicSourceDialog> {
                                   child: GestureDetector(
                                     onTap: () => _selectNasKind(k.id),
                                     child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 160),
+                                      duration: IdjMotionTokens.press,
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                                       decoration: BoxDecoration(
                                         color: on ? c.accentSoft : c.surface,

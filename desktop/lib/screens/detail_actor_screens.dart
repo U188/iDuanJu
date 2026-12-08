@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../core/app_controller.dart';
 import '../core/models.dart';
 import '../core/search_grouper.dart';
+import '../theme/design_tokens.dart';
 import '../theme/doodle_kit.dart';
 import '../theme/idj_theme.dart';
 import '../theme/motion_kit.dart';
@@ -60,7 +61,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
           children: [
             Expanded(
               child: AnimatedContainer(
-                duration: reduced ? Duration.zero : const Duration(milliseconds: 160),
+                duration: reduced ? Duration.zero : IdjMotionTokens.press,
                 curve: IdjMotion.continuityCurve,
                 transform: Matrix4.diagonal3Values(hoverScale, hoverScale, 1.0),
                 transformAlignment: Alignment.center,
