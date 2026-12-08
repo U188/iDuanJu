@@ -15,6 +15,15 @@ object DesignTokens {
         val huge = 64.dp
     }
 
+    /** Width breakpoints (dp) shared with `shared/ui/design-tokens.json`. */
+    object Breakpoints {
+        const val MEDIUM = 960
+        const val EXPANDED = 1280
+
+        fun gridColumns(widthDp: Float, min: Int = 4): Int =
+            min + (if (widthDp >= MEDIUM) 1 else 0) + (if (widthDp >= EXPANDED) 1 else 0)
+    }
+
     object Radii {
         val sm = 8.dp
         val md = 14.dp

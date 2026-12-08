@@ -48,6 +48,16 @@ class DesignTokensTest {
     }
 
     @Test
+    fun gridColumnsStepAtSharedBreakpoints() {
+        assertEquals(960, DesignTokens.Breakpoints.MEDIUM)
+        assertEquals(1280, DesignTokens.Breakpoints.EXPANDED)
+        assertEquals(4, DesignTokens.Breakpoints.gridColumns(800f))
+        assertEquals(5, DesignTokens.Breakpoints.gridColumns(960f))
+        assertEquals(6, DesignTokens.Breakpoints.gridColumns(1280f))
+        assertEquals(4, DesignTokens.Breakpoints.gridColumns(1000f, min = 3))
+    }
+
+    @Test
     fun mediaPresentationAndPlaybackTypesExposeApprovedStates() {
         assertEquals(
             listOf("compact", "focused", "immersive"),

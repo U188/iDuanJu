@@ -646,7 +646,7 @@ fun <T> UnderlineTabs(items: List<T>, selected: T, label: (T) -> String, small: 
         val strokeDrawn = remember { Animatable(1f) }
         LaunchedEffect(idx) {
             strokeDrawn.snapTo(0.05f)
-            strokeDrawn.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            strokeDrawn.animateTo(1f, tween(DesignTokens.Motion.PANEL_MS, easing = FastOutSlowInEasing))
         }
         if (target != null) androidx.compose.foundation.Canvas(
             Modifier.align(Alignment.BottomStart).offset(x = x, y = 0.dp).size(if (small) 26.dp else 34.dp, 6.dp),

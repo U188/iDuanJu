@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.iduanju.jiebudiao.ui.components.DesignTokens
 import com.iduanju.jiebudiao.ui.components.glassSurface
 import com.iduanju.jiebudiao.ui.theme.IdjDarkColors
 import kotlinx.coroutines.CancellationException
@@ -272,7 +273,7 @@ fun SeekPreviewOverlay(
             },
             enter = fadeIn(androidx.compose.animation.core.tween(120)) + scaleIn(androidx.compose.animation.core.tween(140), initialScale = 0.9f,
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
-            exit = fadeOut(androidx.compose.animation.core.tween(160)) + scaleOut(androidx.compose.animation.core.tween(160), targetScale = 0.94f,
+            exit = fadeOut(androidx.compose.animation.core.tween(DesignTokens.Motion.PRESS_MS)) + scaleOut(androidx.compose.animation.core.tween(DesignTokens.Motion.PRESS_MS), targetScale = 0.94f,
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
         ) {
             val dur = durationProvider().coerceAtLeast(0L)

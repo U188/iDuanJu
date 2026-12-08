@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import com.iduanju.jiebudiao.ui.components.DesignTokens
 import com.iduanju.jiebudiao.ui.components.BlurredCover
 import com.iduanju.jiebudiao.ui.components.DoodleCrayonWave
 import com.iduanju.jiebudiao.ui.components.DoodleSparkle
@@ -522,7 +523,7 @@ fun MusicNowPlayingOverlay(
                     // Keep the lyrics panel mounted so scrolling state survives the artwork crossfade.
                     val lyricsAlpha by animateFloatAsState(
                         targetValue = if (showLyricsOnly) 1f else 0f,
-                        animationSpec = tween(160),
+                        animationSpec = tween(DesignTokens.Motion.PRESS_MS),
                         label = "lyricsAlpha",
                     )
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
