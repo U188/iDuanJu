@@ -24,6 +24,10 @@ internal class NovelDebugViewModel : ViewModel() {
     private var job: Job? = null
     private var gen = 0
     private var started = false
+    private var boundId: String? = null
+
+    /** One shared instance per host entry: switching source resets the previous run. */
+    fun bind(id: String) { if (boundId == id) return; boundId = id; reset() }
 
     fun startOnce(source: NovelSource, query: String) { if (!started) run(source, query) }
 
