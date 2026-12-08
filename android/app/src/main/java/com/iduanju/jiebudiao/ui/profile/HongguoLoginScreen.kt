@@ -21,6 +21,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -384,32 +385,57 @@ private val BRIDGE_JS: String by lazy {
 """.trimIndent()
 }
 
+/**
+ * JS -> native bridge. Called on a WebView binder thread, so the page origin can't be read from
+ * `view.url`; [pageHost] is updated from the WebViewClient callbacks instead and every entry point
+ * rejects calls unless the current top-level page is on the Hongguo domain.
+ */
 private class IdjNativeLoginBridge(
+    private val pageHost: AtomicReference<String?>,
     private val onQr: (base64DataUrl: String, status: String) -> Unit,
     private val onMeta: (token: String, checkUrl: String, csrfToken: String, traceId: String) -> Unit,
     private val onPollStatus: (status: String) -> Unit,
 ) {
+    private fun trusted(): Boolean {
+        val ok = isTrustedHongguoHost(pageHost.get())
+        if (!ok) Log.w("IDJ-HGLogin", "bridge call rejected from host=${pageHost.get()}")
+        return ok
+    }
+
     @JavascriptInterface
     fun onQrUpdate(base64DataUrl: String, status: String) {
+        if (!trusted()) return
         Log.i("IDJ-HGLogin", "onQrUpdate status=$status len=${base64DataUrl.length}")
         onQr(base64DataUrl, status)
     }
 
     @JavascriptInterface
     fun onQrMeta(token: String, checkUrl: String, csrfToken: String, traceId: String) {
+        if (!trusted()) return
         onMeta(token, checkUrl, csrfToken, traceId)
     }
 
     @JavascriptInterface
     fun onQrPollStatus(status: String) {
+        if (!trusted()) return
         onPollStatus(status)
     }
 
     @JavascriptInterface
     fun logDiag(msg: String) {
-        Log.i("IDJ-HGLogin", "JS: $msg")
+        if (!trusted()) return
+        Log.i("IDJ-HGLogin", "JS: ${msg.take(500)}")
     }
 }
+
+private val TRUSTED_HONGGUO_HOST: String = Uri.parse(HongguoWebAccount.WEB_ORIGIN).host.orEmpty().lowercase()
+
+private fun isTrustedHongguoHost(host: String?): Boolean {
+    val h = host?.lowercase() ?: return false
+    return TRUSTED_HONGGUO_HOST.isNotEmpty() && (h == TRUSTED_HONGGUO_HOST || h.endsWith(".$TRUSTED_HONGGUO_HOST"))
+}
+
+private fun hostOf(url: String?): String? = url?.let { runCatching { Uri.parse(it) }.getOrNull() }?.takeIf { it.scheme == "https" }?.host
 
 private fun decodeDataUrlBitmap(dataUrl: String): Bitmap? {
     if (dataUrl.isBlank()) return null
@@ -634,6 +660,7 @@ fun HongguoLoginScreen(onBack: () -> Unit) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
+                    val pageHost = AtomicReference<String?>(null)
                     WebView(ctx).apply {
                         visibility = View.INVISIBLE
                         isFocusable = false
@@ -655,6 +682,7 @@ fun HongguoLoginScreen(onBack: () -> Unit) {
                         cm.setAcceptThirdPartyCookies(this, true)
                         addJavascriptInterface(
                             IdjNativeLoginBridge(
+                                pageHost = pageHost,
                                 onQr = { dataUrl, status ->
                                     val seq = qrSeq.incrementAndGet()
                                     scope.launch {
@@ -720,16 +748,23 @@ fun HongguoLoginScreen(onBack: () -> Unit) {
                                 return fetchDesktopHtmlResponse(url.toString())
                             }
 
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                pageHost.set(hostOf(url))
+                                super.onPageStarted(view, url, favicon)
+                            }
+
                             override fun onPageCommitVisible(view: WebView?, url: String?) {
                                 super.onPageCommitVisible(view, url)
+                                pageHost.set(hostOf(url))
                                 Log.i("IDJ-HGLogin", "onPageCommitVisible url=$url")
-                                view?.evaluateJavascript(BRIDGE_JS, null)
+                                if (isTrustedHongguoHost(hostOf(url))) view?.evaluateJavascript(BRIDGE_JS, null)
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
+                                pageHost.set(hostOf(url))
                                 Log.i("IDJ-HGLogin", "onPageFinished url=$url")
-                                view?.evaluateJavascript(BRIDGE_JS, null)
+                                if (isTrustedHongguoHost(hostOf(url))) view?.evaluateJavascript(BRIDGE_JS, null)
                             }
                         }
                         loadUrl(HongguoWebAccount.WEB_ORIGIN)
