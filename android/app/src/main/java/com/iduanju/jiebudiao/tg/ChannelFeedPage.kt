@@ -109,7 +109,7 @@ fun ChannelFeedPage(onPlay: (String) -> Unit) {
     val adult = app.cms.adultUnlocked
     val go = LocalNavigate.current
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val vm: ChannelFeedViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tg-channel-feed")
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     var botSheet by remember { mutableStateOf<TGBotLink?>(null) }
     val openExternal: (String) -> Unit = remember(ctx) {
@@ -121,7 +121,7 @@ fun ChannelFeedPage(onPlay: (String) -> Unit) {
     }
     val feed by rememberFeed(store, only, adult)
     var manage by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
+    var refreshing by vm::refreshing
     val expanded = remember { mutableStateListOf<String>() }
     var suggestFor by remember { mutableStateOf<TGPost?>(null) }
     val list = rememberLazyListState()
@@ -136,14 +136,14 @@ fun ChannelFeedPage(onPlay: (String) -> Unit) {
         } else { GlassToast.show("视频过大，网页预览不提供直链，请登录 TDLib 或在 Telegram 中打开", long = true); openExternal(m.link.ifEmpty { p.permalink }) }
     }
 
-    GlassPullToRefresh(refreshing, { if (!refreshing) scope.launch { refreshing = true; try { store.refresh(only, adult) } finally { refreshing = false } } }, Modifier.fillMaxSize()) {
+    GlassPullToRefresh(refreshing, { if (!refreshing) vm.launch { refreshing = true; try { store.refresh(only, adult) } finally { refreshing = false } } }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = rootBottomInset() + 16.dp)) {
             item("bar", "bar") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (store.loading.isEmpty()) "${feed.total} 条 · 已屏蔽 ${feed.blocked}" else "刷新中…", color = c.secondary, fontSize = 12.sp)
                     Spacer(Modifier.weight(1f))
                     PlainIconButton(Icons.Filled.Tune, "频道与屏蔽规则") { manage = true }
-                    PlainIconButton(Icons.Filled.Refresh, "刷新") { scope.launch { store.refresh(only, adult) } }
+                    PlainIconButton(Icons.Filled.Refresh, "刷新") { vm.launch { store.refresh(only, adult) } }
                 }
             }
             item("chips", "chips") {
@@ -169,7 +169,7 @@ fun ChannelFeedPage(onPlay: (String) -> Unit) {
                     }
                 }
             }
-            if (store.visible(adult).isEmpty()) item("empty", "state") { EmptySubs(store) { scope.launch { store.refresh(null, adult) } } }
+            if (store.visible(adult).isEmpty()) item("empty", "state") { EmptySubs(store) { vm.launch { store.refresh(null, adult) } } }
             else if (feed.entries.isEmpty()) {
                 if (store.loading.isNotEmpty() || !feed.ready) items(3, key = { "skeleton$it" }, contentType = { "skeleton" }) { PostSkeleton() }
                 else item("wait", "state") {
@@ -193,7 +193,7 @@ fun ChannelFeedPage(onPlay: (String) -> Unit) {
             }
         }
     }
-    if (manage) TGManageSheet(store, adult, onOpenTDLib = { manage = false; go("tg/tdlib") }, onDismiss = { manage = false }) { scope.launch { store.refresh(null, adult) } }
+    if (manage) TGManageSheet(store, adult, onOpenTDLib = { manage = false; go("tg/tdlib") }, onDismiss = { manage = false }) { vm.launch { store.refresh(null, adult) } }
     suggestFor?.let { p -> TGSuggestSheet(store, p, onDismiss = { suggestFor = null }) }
     botSheet?.let { link -> TGBotSheet(link = link, onDismiss = { botSheet = null }, onOpenUrl = openExternal, onPlay = onPlay) }
 }
