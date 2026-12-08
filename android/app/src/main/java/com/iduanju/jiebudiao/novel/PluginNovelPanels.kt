@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.novel
 
+import androidx.lifecycle.viewModelScope
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,14 +61,16 @@ internal fun PluginNovelCommentsSheet(
     val scope = rememberCoroutineScope()
     val hasPara = "paragraphComments" in capabilities
     val hasReviews = "reviews" in capabilities
-    var tab by remember { mutableIntStateOf(if (hasPara) 0 else 1) }
-    var paragraphs by remember { mutableStateOf<List<Triple<Int, String, Int>>>(emptyList()) }
-    var paragraphsKey by remember { mutableStateOf("") }
-    var selectedPara by remember { mutableStateOf(0) }
-    var paraComments by remember { mutableStateOf<List<PluginNovelReview>>(emptyList()) }
-    var reviews by remember { mutableStateOf<List<PluginNovelReview>>(emptyList()) }
-    var busy by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val vm: PluginNovelReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "plugin-novel-review-$pluginId|$bookId|$chapterId")
+    remember(vm) { vm.initOnce(if (hasPara) 0 else 1) }
+    var tab by vm::tab
+    var paragraphs by vm::paragraphs
+    var paragraphsKey by vm::paragraphsKey
+    var selectedPara by vm::selectedPara
+    var paraComments by vm::paraComments
+    var reviews by vm::reviews
+    var busy by vm::busy
+    var error by vm::error
 
     fun message(e: Exception) = (e as? ProviderException)?.message ?: e.message ?: "加载失败"
 
@@ -107,7 +111,7 @@ internal fun PluginNovelCommentsSheet(
     fun selectPara(index: Int) {
         if (busy) return
         selectedPara = index
-        scope.launch {
+        vm.scope.launch {
             busy = true
             error = null
             try {
@@ -400,4 +404,20 @@ internal fun PluginNovelListenPanel(
         }
         Text("音频由插件提供；收起菜单后会继续播放，仅当前账号有权访问的章节可播放", color = c.tertiary, fontSize = 10.5.sp)
     }
+}
+
+
+/** Read-only comment sheet state; survives rotation so chapter content is not re-fetched. */
+internal class PluginNovelReviewViewModel : androidx.lifecycle.ViewModel() {
+    var tab by mutableIntStateOf(0)
+    var paragraphs by mutableStateOf<List<Triple<Int, String, Int>>>(emptyList())
+    var paragraphsKey by mutableStateOf("")
+    var selectedPara by mutableStateOf(0)
+    var paraComments by mutableStateOf<List<PluginNovelReview>>(emptyList())
+    var reviews by mutableStateOf<List<PluginNovelReview>>(emptyList())
+    var busy by mutableStateOf(true)
+    var error by mutableStateOf<String?>(null)
+    private var inited = false
+    val scope: CoroutineScope get() = viewModelScope
+    fun initOnce(t: Int) { if (!inited) { inited = true; tab = t } }
 }
