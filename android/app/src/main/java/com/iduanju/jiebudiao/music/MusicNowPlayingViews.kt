@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.music
 
+import androidx.lifecycle.viewModelScope
+
 import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.PredictiveBackHandler
@@ -301,8 +303,9 @@ fun MusicNowPlayingOverlay(
     var showAlts by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
-    var alts by remember { mutableStateOf<List<MusicAlternative>>(emptyList()) }
-    var loadingAlts by remember { mutableStateOf(false) }
+    val altsVm: MusicAltsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "music-alts")
+    val alts = altsVm.alts
+    val loadingAlts = altsVm.loadingAlts
 
     val dragOffsetY = remember { Animatable(0f) }
     val predictiveBackProgress = remember { Animatable(0f) }
@@ -492,11 +495,7 @@ fun MusicNowPlayingOverlay(
                                 player = player,
                                 onOpenAlts = {
                                     showAlts = true
-                                    scope.launch {
-                                        loadingAlts = true
-                                        alts = MusicProviderHub.findAlternatives(track, store.nasTracks, store.cookieMap())
-                                        loadingAlts = false
-                                    }
+                                    altsVm.load { MusicProviderHub.findAlternatives(track, store.nasTracks, store.cookieMap()) }
                                 },
                                 onOpenQueue = { showQueue = true },
                                 onOpenSleep = { showSleep = true },
@@ -593,11 +592,7 @@ fun MusicNowPlayingOverlay(
                         onToggleLyrics = { showLyricsOnly = !showLyricsOnly },
                         onOpenAlts = {
                             showAlts = true
-                            scope.launch {
-                                loadingAlts = true
-                                alts = MusicProviderHub.findAlternatives(track, store.nasTracks, store.cookieMap())
-                                loadingAlts = false
-                            }
+                            altsVm.load { MusicProviderHub.findAlternatives(track, store.nasTracks, store.cookieMap()) }
                         },
                         onOpenQueue = { showQueue = true },
                         onOpenSleep = { showSleep = true },
@@ -1248,6 +1243,27 @@ private fun NowPlayingScrubber(player: MusicPlayerController) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmtSec(shownSec), fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
             Text(fmtSec(dur), fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+        }
+    }
+}
+
+
+/** Alternative-source lookup for the now-playing overlay; runs in viewModelScope, latest request wins. */
+internal class MusicAltsViewModel : androidx.lifecycle.ViewModel() {
+    var alts by mutableStateOf<List<MusicAlternative>>(emptyList()); private set
+    var loadingAlts by mutableStateOf(false); private set
+    private var job: kotlinx.coroutines.Job? = null
+    private var gen = 0
+
+    fun load(fetch: suspend () -> List<MusicAlternative>) {
+        job?.cancel()
+        val g = ++gen
+        loadingAlts = true
+        job = viewModelScope.launch {
+            try { val r = fetch(); if (g == gen) alts = r }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { if (g == gen) alts = emptyList() }
+            finally { if (g == gen) loadingAlts = false }
         }
     }
 }
