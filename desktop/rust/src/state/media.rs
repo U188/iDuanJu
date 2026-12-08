@@ -627,7 +627,7 @@ impl CoreEngine {
                     .collect()
             })
             .unwrap_or_default();
-        let is_live = plugin.kind == PluginType::Live || raw.get("live").and_then(|v| v.as_bool()).unwrap_or(false);
+        let is_live = plugin.manifest.kind == PluginType::Live || raw.get("live").and_then(|v| v.as_bool()).unwrap_or(false);
         let mut seasons = self.normalize_media_items(raw.get("seasons"), &plugin);
         if is_live && seasons.is_empty() {
             let mut seen = HashSet::new();
