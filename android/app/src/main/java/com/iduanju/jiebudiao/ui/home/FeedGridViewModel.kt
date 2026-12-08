@@ -34,6 +34,9 @@ internal class FeedGridViewModel : ViewModel() {
     /** Seeds state from the cache bucket; re-seeds if the cache hands out a different bucket. */
     fun bind(b: FeedGridCache.Bucket) {
         if (bucket === b) return
+        // One instance per site: switching category cancels the old category's request first.
+        viewModelScope.coroutineContext[Job]?.children?.forEach { it.cancel() }
+        loading = false; refreshing = false; error = null; verify = null
         bucket = b
         items.clear()
         items.addAll(b.items)

@@ -107,7 +107,7 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
     val safeSel = sel.coerceIn(0, (cats.size - 1).coerceAtLeast(0))
     val activeCat = cats.getOrNull(safeSel)?.first ?: ""
     val bucket = remember(key, activeCat) { FeedGridCache.bucket(key, activeCat) }
-    val vm: FeedGridViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "feedgrid-$key|$activeCat")
+    val vm: FeedGridViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "feedgrid-$key")
     remember(vm, bucket) { vm.bind(bucket) }
     val items = vm.items
     val loading = vm.loading
