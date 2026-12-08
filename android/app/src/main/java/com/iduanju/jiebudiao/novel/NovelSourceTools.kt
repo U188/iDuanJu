@@ -303,6 +303,9 @@ internal fun NovelSourceDebugSheet(
     val c = IdjThemeColors
     var query by androidx.compose.runtime.saveable.rememberSaveable(source.id) { mutableStateOf(source.rules("ruleSearch").optString("checkKeyWord").ifBlank { "我的" }) }
     val vm: NovelDebugViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-debug")
+    val hostActivity = androidx.compose.ui.platform.LocalContext.current.novelFindActivity()
+    // Really leaving (navigation / external close) stops the run; rotation keeps it going.
+    androidx.compose.runtime.DisposableEffect(vm) { onDispose { if (hostActivity?.isChangingConfigurations != true) vm.reset() } }
     remember(vm, source.id) { vm.bind(source.id) }
     val busy = vm.busy
     val events = vm.events
@@ -355,6 +358,9 @@ internal fun NovelSourceCheckSheet(
     var keyword by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("我的") }
     var filter by remember { mutableStateOf("全部") }
     val vm: NovelCheckViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-check")
+    val hostActivity = androidx.compose.ui.platform.LocalContext.current.novelFindActivity()
+    // Really leaving (navigation / external close) stops the run; rotation keeps it going.
+    androidx.compose.runtime.DisposableEffect(vm) { onDispose { if (hostActivity?.isChangingConfigurations != true) vm.reset() } }
     val busy = vm.busy
     val done = vm.done
     val total = if (vm.started) vm.total else sources.size
@@ -670,4 +676,11 @@ internal fun NovelInlineImage(
             GlassSpinner(size = 20.dp)
         }
     }
+}
+
+
+private tailrec fun android.content.Context.novelFindActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.novelFindActivity()
+    else -> null
 }
