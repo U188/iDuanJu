@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext stays enabled on purpose: TVBox / novel / music sources are imported by users and
+  many only serve HTTP; OkHttp, Media3 and WebView all honour this policy, so disabling it would
+  break those sources. Credentials-bearing first-party endpoints must use HTTPS in code.
+  User-installed CAs are NOT trusted (system only).
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>
