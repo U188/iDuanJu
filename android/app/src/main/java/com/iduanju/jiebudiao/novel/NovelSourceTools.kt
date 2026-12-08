@@ -302,7 +302,8 @@ internal fun NovelSourceDebugSheet(
 ) {
     val c = IdjThemeColors
     var query by androidx.compose.runtime.saveable.rememberSaveable(source.id) { mutableStateOf(source.rules("ruleSearch").optString("checkKeyWord").ifBlank { "我的" }) }
-    val vm: NovelDebugViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-debug-${source.id}")
+    val vm: NovelDebugViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-debug")
+    remember(vm, source.id) { vm.bind(source.id) }
     val busy = vm.busy
     val events = vm.events
     val succeeded = vm.succeeded
@@ -552,8 +553,9 @@ internal fun NovelReviewSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    val vm: NovelReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-review-${source.id}-${chapter.url}")
-    LaunchedEffect(vm) { vm.loadOnce(source, chapter, bookUrl, bookName) }
+    val vm: NovelReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-review")
+    remember(vm, source.id, chapter.url) { vm.bind("${source.id}|${chapter.url}") }
+    LaunchedEffect(vm, source.id, chapter.url) { vm.loadOnce(source, chapter, bookUrl, bookName) }
     val summary = vm.summary
     val selectedPara = vm.selectedPara
     val detail = vm.detail

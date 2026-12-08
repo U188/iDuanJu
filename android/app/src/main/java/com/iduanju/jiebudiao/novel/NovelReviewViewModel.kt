@@ -27,6 +27,15 @@ internal class NovelReviewViewModel : ViewModel() {
     private var started = false
     private var job: Job? = null
     private var gen = 0
+    private var boundKey: String? = null
+
+    /** One shared instance per host entry: a new source/chapter cancels old work and starts clean. */
+    fun bind(key: String) {
+        if (boundKey == key) return
+        boundKey = key
+        gen++; job?.cancel(); job = null
+        summary = null; selectedPara = null; detail = null; busy = true; error = null; started = false
+    }
 
     fun loadOnce(source: NovelSource, chapter: NovelChapter, bookUrl: String, bookName: String) {
         if (started) return
