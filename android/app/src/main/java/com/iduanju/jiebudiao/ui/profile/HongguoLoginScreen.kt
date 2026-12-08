@@ -610,7 +610,7 @@ fun HongguoLoginScreen(onBack: () -> Unit) {
         savingQr = true
         saveNotice = null
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { saveQrBitmapToGallery(context, bmp) }
+            val ok = withContext(Dispatchers.IO) { saveQrBitmapToGallery(context.applicationContext, bmp) }
             savingQr = false
             if (ok) {
                 val msg = "已保存到相册，可在红果 App 扫一扫中选择相册图片"
