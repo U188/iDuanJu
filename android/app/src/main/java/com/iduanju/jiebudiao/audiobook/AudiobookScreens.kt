@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.audiobook
 
+import androidx.lifecycle.viewModelScope
+
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,15 +67,16 @@ internal fun BookRow(book: Audiobook, subtitle: String, onClick: () -> Unit) {
 fun AudiobookDetailScreen(pluginId: String, bookId: String, onBack: () -> Unit) {
     val app = IdjApp.instance
     val scope = rememberCoroutineScope()
-    var book by remember(pluginId, bookId) { mutableStateOf<Audiobook?>(null) }
-    var directory by remember(pluginId, bookId) { mutableStateOf(AudiobookDirectory()) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val vm: AudiobookDetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "audiobook-detail-$pluginId-$bookId")
+    var book by vm::book
+    var directory by vm::directory
+    var busy by vm::busy
+    var error by vm::error
     var descending by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     val list = rememberLazyListState()
     val player = app.audiobookPlayer
-    var locating by remember { mutableStateOf(false) }
+    var locating by vm::locating
     val plugin = app.plugins.audiobookPlugins().firstOrNull { it.id == pluginId }
     val listened = book?.let { app.audiobookStore.listenedChapters(it) }.orEmpty()
 
@@ -95,7 +98,8 @@ fun AudiobookDetailScreen(pluginId: String, bookId: String, onBack: () -> Unit) 
         finally { busy = false }
     }
     fun loadMore() {
-        scope.launch {
+        if (busy) return
+        vm.scope.launch {
             busy = true; error = null
             try { loadPage() }
             catch (e: CancellationException) { throw e }
@@ -181,4 +185,15 @@ fun AudiobookDetailScreen(pluginId: String, bookId: String, onBack: () -> Unit) 
             if (!busy && directory.chapters.isEmpty() && error == null) item { Text("暂无章节", color = IdjThemeColors.secondary) }
         }
     }
+}
+
+
+/** Detail/directory state for [AudiobookDetailScreen]; survives rotation. Work here must not capture the Activity. */
+internal class AudiobookDetailViewModel : androidx.lifecycle.ViewModel() {
+    var book by mutableStateOf<Audiobook?>(null)
+    var directory by mutableStateOf(AudiobookDirectory())
+    var busy by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var locating by mutableStateOf(false)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
