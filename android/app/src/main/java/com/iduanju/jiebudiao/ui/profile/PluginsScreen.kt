@@ -130,7 +130,7 @@ fun PluginsScreen(onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) { store.bundledManifests() }
     }
 
-    var mode by remember { mutableStateOf(PluginWorkbenchMode.WORKBENCH) }
+    var mode by vm::mode
     var selectedSubUrl by remember { mutableStateOf<String?>(null) }
     var message by vm::message
     var error by vm::error
@@ -1187,5 +1187,6 @@ internal class PluginsViewModel : androidx.lifecycle.ViewModel() {
     var message by androidx.compose.runtime.mutableStateOf<String?>(null)
     var error by androidx.compose.runtime.mutableStateOf(false)
     var busy by androidx.compose.runtime.mutableStateOf(false)
+    var mode by androidx.compose.runtime.mutableStateOf(PluginWorkbenchMode.WORKBENCH)
     val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
