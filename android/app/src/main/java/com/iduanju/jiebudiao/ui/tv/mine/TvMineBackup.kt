@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.iduanju.jiebudiao.data.AppBackup
@@ -23,21 +23,23 @@ internal class MineBackupActions(val export: () -> Unit, val restore: () -> Unit
 @Composable
 internal fun rememberMineBackupActions(): MineBackupActions {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val vm: TvMineBackupViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tv-mine-backup")
+    val appCtx = context.applicationContext
     val toast = LocalTvToast.current
     val host = LocalTvOverlayHost.current
-    var busy by remember { mutableStateOf(false) }
+    var busy by vm::busy
+    vm.pendingToast?.let { msg -> androidx.compose.runtime.LaunchedEffect(msg) { vm.pendingToast = null; toast.show(msg) } }
 
     fun runBackup(failure: String, work: suspend () -> String) {
         if (busy) return
         busy = true
-        scope.launch {
+        vm.scope.launch {
             try {
-                toast.show(work())
+                vm.pendingToast = work()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                toast.show("$failure：${e.message ?: "未知错误"}")
+                vm.pendingToast = "$failure：${e.message ?: "未知错误"}"
             } finally {
                 busy = false
             }
@@ -46,9 +48,9 @@ internal fun rememberMineBackupActions(): MineBackupActions {
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) runBackup("备份导出失败") {
-            val bytes = AppBackup.createBackupData(context)
+            val bytes = AppBackup.createBackupData(appCtx)
             withContext(Dispatchers.IO) {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入目标文件")
+                appCtx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入目标文件")
             }
             "已导出完整备份（${maxOf(1, bytes.size / 1024)} KB）"
         }
@@ -57,7 +59,7 @@ internal fun rememberMineBackupActions(): MineBackupActions {
         if (uri != null) host.confirm("从备份文件恢复？", "备份会与本机数据合并。", "合并恢复") {
             runBackup("备份恢复失败") {
                 val bytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                    appCtx.contentResolver.openInputStream(uri)?.use { stream ->
                         val maxBytes = 128 * 1024 * 1024
                         val out = java.io.ByteArrayOutputStream()
                         val buf = ByteArray(64 * 1024)
@@ -72,7 +74,7 @@ internal fun rememberMineBackupActions(): MineBackupActions {
                         out.toByteArray()
                     } ?: error("无法读取备份文件")
                 }
-                AppBackup.restore(context, bytes).toastText
+                AppBackup.restore(appCtx, bytes).toastText
             }
         }
     }
@@ -91,4 +93,12 @@ internal fun rememberMineBackupActions(): MineBackupActions {
         export = { launchPicker { export.launch("iDuanJu-${System.currentTimeMillis()}.idjbackup") } },
         restore = { launchPicker { restore.launch(arrayOf("*/*")) } },
     )
+}
+
+
+/** Backup/restore busy flag for TV 我的; work runs in viewModelScope with the application context only. */
+internal class TvMineBackupViewModel : androidx.lifecycle.ViewModel() {
+    var busy by mutableStateOf(false)
+    var pendingToast by mutableStateOf<String?>(null)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
