@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.ui.profile
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -121,6 +123,8 @@ fun PluginsScreen(onBack: () -> Unit) {
     val accounts = ia.pluginAccounts
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val appCtx = ctx.applicationContext
+    val vm: PluginsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "plugins")
 
     val bundled by produceState(emptyList<Pair<String, PluginManifest>>()) {
         value = withContext(Dispatchers.IO) { store.bundledManifests() }
@@ -128,9 +132,9 @@ fun PluginsScreen(onBack: () -> Unit) {
 
     var mode by remember { mutableStateOf(PluginWorkbenchMode.WORKBENCH) }
     var selectedSubUrl by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var message by vm::message
+    var error by vm::error
+    var busy by vm::busy
     var dialog by remember { mutableStateOf<String?>(null) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -163,7 +167,7 @@ fun PluginsScreen(onBack: () -> Unit) {
 
     fun run(work: suspend () -> String) {
         busy = true; message = null
-        scope.launch {
+        vm.scope.launch {
             try { report(withContext(Dispatchers.IO) { work() }, null) }
             catch (e: PluginException) { report(null, e.friendly) }
             catch (e: Exception) { report(null, e.message ?: "失败") }
@@ -188,23 +192,23 @@ fun PluginsScreen(onBack: () -> Unit) {
         if (uris.isNotEmpty()) run {
             if (uris.size == 1) {
                 val uri = uris.first()
-                val rawBytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("读取文件失败")
+                val rawBytes = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("读取文件失败")
                 if (com.iduanju.jiebudiao.data.AppBackup.isBackupData(rawBytes)) {
-                    return@run com.iduanju.jiebudiao.data.AppBackup.restore(ctx, rawBytes).toastText
+                    return@run com.iduanju.jiebudiao.data.AppBackup.restore(appCtx, rawBytes).toastText
                 }
                 val text = rawBytes.toString(Charsets.UTF_8)
-                val name = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cur -> if (cur.moveToFirst()) cur.getString(0) else null }
+                val name = appCtx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cur -> if (cur.moveToFirst()) cur.getString(0) else null }
                 describe(store.interpret(text, "file", name?.substringBeforeLast('.')))
             } else {
                 var ok = 0; var failed = 0
                 for (uri in uris) {
                     runCatching {
-                        val rawBytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("读取文件失败")
+                        val rawBytes = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("读取文件失败")
                         if (com.iduanju.jiebudiao.data.AppBackup.isBackupData(rawBytes)) {
-                            com.iduanju.jiebudiao.data.AppBackup.restore(ctx, rawBytes)
+                            com.iduanju.jiebudiao.data.AppBackup.restore(appCtx, rawBytes)
                         } else {
                             val text = rawBytes.toString(Charsets.UTF_8)
-                            val name = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cur -> if (cur.moveToFirst()) cur.getString(0) else null }
+                            val name = appCtx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cur -> if (cur.moveToFirst()) cur.getString(0) else null }
                             describe(store.interpret(text, "file", name?.substringBeforeLast('.')))
                         }
                     }.onSuccess { ok++ }.onFailure { failed++ }
@@ -1175,4 +1179,13 @@ private fun LazyListScope.macCmsListItems(
             }
         }
     }
+}
+
+
+/** Result/busy state for [PluginsScreen]; import/restore/account work runs in viewModelScope with the app context only. */
+internal class PluginsViewModel : androidx.lifecycle.ViewModel() {
+    var message by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var error by androidx.compose.runtime.mutableStateOf(false)
+    var busy by androidx.compose.runtime.mutableStateOf(false)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
