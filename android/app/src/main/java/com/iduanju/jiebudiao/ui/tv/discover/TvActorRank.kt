@@ -47,6 +47,7 @@ private fun ActorRankContent(source: TvSource, prefix: String) {
     val vm: TvActorRankViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tv-actor-rank-$prefix")
     remember(vm, source) { vm.bind(source) }
     LaunchedEffect(vm, source) { vm.loadOnce() }
+    androidx.compose.runtime.DisposableEffect(vm) { onDispose { vm.cancelWorks() } }
     vm.navRequest?.let { r -> LaunchedEffect(r) { vm.navRequest = null; navigate(TvRoutes.collection(r.first, r.second)) } }
     val actors = vm.actors
     val date = vm.date
@@ -182,6 +183,9 @@ internal class TvActorRankViewModel : androidx.lifecycle.ViewModel() {
         opened = null; worksLoading = false; worksMessage = null; navRequest = null
         offset = 0; session = ""; started = false
     }
+
+    /** Leaving the page drops a pending works lookup so returning never navigates unexpectedly. */
+    fun cancelWorks() { worksJob?.cancel(); worksJob = null; worksLoading = false; navRequest = null }
 
     fun loadOnce() { if (!started) { started = true; loadAsync() } }
 
