@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.ui.tv.discover
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -41,73 +43,22 @@ internal fun TvActorRankPanel(source: TvSource?, prefix: String) {
 
 @Composable
 private fun ActorRankContent(source: TvSource, prefix: String) {
-    val scope = rememberCoroutineScope()
     val navigate = LocalTvNavigate.current
-    var actors by remember { mutableStateOf(emptyList<HGRankedActor>()) }
-    var date by remember { mutableStateOf("") }
-    var offset by remember { mutableIntStateOf(0) }
-    var session by remember { mutableStateOf("") }
-    var hasMore by remember { mutableStateOf(true) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var retryable by remember { mutableStateOf(true) }
+    val vm: TvActorRankViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tv-actor-rank-$prefix")
+    remember(vm, source) { vm.bind(source) }
+    LaunchedEffect(vm, source) { vm.loadOnce() }
+    vm.navRequest?.let { r -> LaunchedEffect(r) { vm.navRequest = null; navigate(TvRoutes.collection(r.first, r.second)) } }
+    val actors = vm.actors
+    val date = vm.date
+    val hasMore = vm.hasMore
+    val loading = vm.loading
+    val error = vm.error
+    val retryable = vm.retryable
     var selected by rememberSaveable { mutableStateOf(ActorGender.All) }
-    var opened by remember { mutableStateOf<HGRankedActor?>(null) }
-    var worksLoading by remember { mutableStateOf(false) }
-    var worksMessage by remember { mutableStateOf<String?>(null) }
-    var worksJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-
-    suspend fun load() {
-        loading = true
-        error = null
-        try {
-            val page = source.actorRank(offset, session, actors.size)
-            val seen = actors.mapTo(hashSetOf()) { it.id }
-            val fresh = page.actors.filter { seen.add(it.id) }
-            actors = (actors + fresh).take(300)
-            if (page.date.isNotBlank()) date = page.date
-            hasMore = page.hasMore && fresh.isNotEmpty() && actors.size < 300 &&
-                (page.nextOffset > offset || page.sessionId != session)
-            offset = page.nextOffset
-            session = page.sessionId
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: UnsupportedOperationException) {
-            retryable = false
-            error = e.message ?: "此片源不支持剧星榜"
-        } catch (e: Exception) {
-            error = "检查网络后重试，或更换片源"
-        } finally {
-            loading = false
-        }
-    }
-    LaunchedEffect(Unit) { load() }
-
-    fun open(actor: HGRankedActor) {
-        worksJob?.cancel()
-        opened = actor
-        worksLoading = true
-        worksMessage = null
-        worksJob = scope.launch {
-            try {
-                val works = source.actorWorks(actor.id)
-                when {
-                    works == null -> worksMessage = "此片源不支持查看演员作品"
-                    works.isEmpty() -> worksMessage = "此片源暂未收录演员作品"
-                    else -> {
-                        works.forEach { Catalog.rememberPreview(it.seriesId, it.title, it.cover) }
-                        navigate(TvRoutes.collection("${actor.name}的作品", works.map { it.seriesId }))
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                worksMessage = "无法加载演员作品，请重试"
-            } finally {
-                if (opened === actor) worksLoading = false
-            }
-        }
-    }
+    val opened = vm.opened
+    val worksLoading = vm.worksLoading
+    val worksMessage = vm.worksMessage
+    fun open(actor: HGRankedActor) = vm.open(actor)
 
     val shown = actors.filter { selected == ActorGender.All || it.gender == selected }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TvDimens.spaceMd)) {
@@ -135,14 +86,14 @@ private fun ActorRankContent(source: TvSource, prefix: String) {
                 Text("正在加载剧星榜…", color = IdjThemeColors.secondary, fontSize = TvDimens.textMeta)
             }
             error != null -> TvEmptyState(if (retryable) "无法加载剧星榜" else "此片源不支持剧星榜", message = error,
-                action = if (retryable) Triple("重试", "$prefix:retry", { scope.launch { load() }; Unit })
+                action = if (retryable) Triple("重试", "$prefix:retry", { vm.loadAsync(); Unit })
                     else Triple("片源管理", "$prefix:sources", { navigate(TvRoutes.SOURCES) }))
             shown.isEmpty() -> TvEmptyState(if (actors.isEmpty()) "剧星榜暂时没有内容" else "已加载的榜单中没有符合条件的演员",
                 message = if (hasMore) "加载更多演员后再查看" else null)
         }
         if (hasMore && error == null && actors.isNotEmpty()) {
             TvButton(key = "$prefix:more", text = if (loading) "加载中…" else "加载更多演员", onClick = {
-                if (!loading) scope.launch { load() }
+                if (!loading) vm.loadAsync()
             })
         }
     }
@@ -200,5 +151,93 @@ private fun ActorRow(actors: List<HGRankedActor>, prefix: String, podium: Boolea
             }
         }
         repeat((if (podium) 3 else 2) - actors.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+
+/** Actor-rank paging + works lookup for [ActorRankContent]; navigation is signalled via [navRequest]. */
+internal class TvActorRankViewModel : androidx.lifecycle.ViewModel() {
+    var actors by mutableStateOf(emptyList<HGRankedActor>()); private set
+    var date by mutableStateOf(""); private set
+    var hasMore by mutableStateOf(true); private set
+    var loading by mutableStateOf(true); private set
+    var error by mutableStateOf<String?>(null); private set
+    var retryable by mutableStateOf(true); private set
+    var opened by mutableStateOf<HGRankedActor?>(null); private set
+    var worksLoading by mutableStateOf(false); private set
+    var worksMessage by mutableStateOf<String?>(null); private set
+    var navRequest by mutableStateOf<Pair<String, List<String>>?>(null)
+    private var offset = 0
+    private var session = ""
+    private var src: TvSource? = null
+    private var started = false
+    private var loadJob: kotlinx.coroutines.Job? = null
+    private var worksJob: kotlinx.coroutines.Job? = null
+
+    fun bind(s: TvSource) {
+        if (src === s) return
+        src = s
+        loadJob?.cancel(); worksJob?.cancel()
+        actors = emptyList(); date = ""; hasMore = true; loading = true; error = null; retryable = true
+        opened = null; worksLoading = false; worksMessage = null; navRequest = null
+        offset = 0; session = ""; started = false
+    }
+
+    fun loadOnce() { if (!started) { started = true; loadAsync() } }
+
+    fun loadAsync() {
+        if (loadJob?.isActive == true) return
+        val source = src ?: return
+        loadJob = viewModelScope.launch {
+            loading = true
+            error = null
+            try {
+                val page = source.actorRank(offset, session, actors.size)
+                val seen = actors.mapTo(hashSetOf()) { it.id }
+                val fresh = page.actors.filter { seen.add(it.id) }
+                actors = (actors + fresh).take(300)
+                if (page.date.isNotBlank()) date = page.date
+                hasMore = page.hasMore && fresh.isNotEmpty() && actors.size < 300 &&
+                    (page.nextOffset > offset || page.sessionId != session)
+                offset = page.nextOffset
+                session = page.sessionId
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UnsupportedOperationException) {
+                retryable = false
+                error = e.message ?: "此片源不支持剧星榜"
+            } catch (e: Exception) {
+                error = "检查网络后重试，或更换片源"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun open(actor: HGRankedActor) {
+        val source = src ?: return
+        worksJob?.cancel()
+        opened = actor
+        worksLoading = true
+        worksMessage = null
+        worksJob = viewModelScope.launch {
+            try {
+                val works = source.actorWorks(actor.id)
+                when {
+                    works == null -> worksMessage = "此片源不支持查看演员作品"
+                    works.isEmpty() -> worksMessage = "此片源暂未收录演员作品"
+                    else -> {
+                        works.forEach { Catalog.rememberPreview(it.seriesId, it.title, it.cover) }
+                        navRequest = "${actor.name}的作品" to works.map { it.seriesId }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                worksMessage = "无法加载演员作品，请重试"
+            } finally {
+                if (opened === actor) worksLoading = false
+            }
+        }
     }
 }
