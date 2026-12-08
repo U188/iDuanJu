@@ -74,8 +74,12 @@ class BridgeAuth(private val code: () -> String, private val now: () -> Long = S
 
 /** What the bridge may run: implemented by the engine, which only knows imported and trusted configs. */
 interface BridgeTarget {
-    /** Result text, or throws [Denied] with the reason shown on the other device. */
+    /**
+     * Result text, or throws [Denied] with the reason shown on the other device.
+     * BLOCKING (waits for the spider thread): call only from a worker / server thread, never the main thread.
+     */
     fun call(siteKey: String, api: String, ext: String, jar: String, method: String, args: JSONArray): String
+    /** BLOCKING: same threading contract as [call]. */
     fun proxy(params: Map<String, String>): ProxyReply
     val proxyPort: Int
 

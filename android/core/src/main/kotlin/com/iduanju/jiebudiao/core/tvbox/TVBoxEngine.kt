@@ -531,6 +531,7 @@ class TVBoxEngine(private val net: TVBoxNet, private val platform: TVBoxPlatform
         return proxy(params)
     }
 
+    /** BLOCKING (runBlocking on the spider session): local-server / bridge worker threads only. */
     override fun proxy(params: Map<String, String>): ProxyReply {
         val kind = params["do"].orEmpty()
         if (kind == "ck") return ProxyReply.text("ok")

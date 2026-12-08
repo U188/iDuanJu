@@ -62,6 +62,8 @@ class WebSniffer(private val ctx: Context, private val ownPort: () -> Int) : Sni
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
+            // Intentional: sniffed parse pages are user-imported and often embed http:// players on https pages.
+            // Risk is contained: no JS bridge, file/content access off, popups/permissions/dialogs denied, view is throwaway.
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             loadsImagesAutomatically = false
             blockNetworkImage = true
