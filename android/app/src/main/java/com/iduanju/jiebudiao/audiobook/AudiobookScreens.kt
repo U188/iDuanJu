@@ -73,7 +73,7 @@ fun AudiobookDetailScreen(pluginId: String, bookId: String, onBack: () -> Unit) 
     var busy by vm::busy
     var error by vm::error
     var descending by rememberSaveable { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
+    var retry by rememberSaveable { mutableIntStateOf(0) }
     val list = rememberLazyListState()
     val player = app.audiobookPlayer
     var locating by vm::locating
@@ -86,6 +86,8 @@ fun AudiobookDetailScreen(pluginId: String, bookId: String, onBack: () -> Unit) 
         directory = directory.append(result)
     }
     LaunchedEffect(pluginId, bookId, plugin?.version, plugin?.enabled, retry) {
+        val k = "$pluginId|$bookId|${plugin?.version}|${plugin?.enabled}|$retry"
+        if (vm.detailKey != k) { vm.detailKey = k; vm.scope.launch {
         busy = true; error = null
         try {
             book = runInterruptible(Dispatchers.IO) { app.plugins.audiobook(pluginId).detail(bookId) }
@@ -96,6 +98,7 @@ fun AudiobookDetailScreen(pluginId: String, bookId: String, onBack: () -> Unit) 
             if (plugin == null) { book = null; directory = AudiobookDirectory() }
         }
         finally { busy = false }
+        } }
     }
     fun loadMore() {
         if (busy) return
@@ -195,5 +198,7 @@ internal class AudiobookDetailViewModel : androidx.lifecycle.ViewModel() {
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var locating by mutableStateOf(false)
+    /** Params of the last started detail load; rotation with the same params does not reload. */
+    var detailKey: String? = null
     val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
