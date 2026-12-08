@@ -52,15 +52,15 @@ fun TDLibSettingsScreen(
 ) {
     val c = IdjThemeColors
     val td = IdjApp.instance.tdlib
-    val scope = rememberCoroutineScope()
+    val vm: TDLibSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tdlib-settings")
 
     var apiId by remember { mutableStateOf(td.credentials()?.apiId.orEmpty()) }
     var apiHash by remember { mutableStateOf(td.credentials()?.apiHash.orEmpty()) }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var note by vm::note
+    var busy by vm::busy
     var confirmLogout by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -151,7 +151,7 @@ fun TDLibSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !busy,
                                 onClick = {
-                                    scope.launch {
+                                    vm.launch {
                                         busy = true
                                         note = null
                                         td.start()
@@ -180,7 +180,7 @@ fun TDLibSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = phone.isNotBlank() && !busy,
                                 onClick = {
-                                    scope.launch {
+                                    vm.launch {
                                         busy = true
                                         note = td.submitPhone(phone)
                                         busy = false
@@ -202,7 +202,7 @@ fun TDLibSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = code.isNotBlank() && !busy,
                                 onClick = {
-                                    scope.launch {
+                                    vm.launch {
                                         busy = true
                                         note = td.submitCode(code)
                                         if (note == null) code = ""
@@ -226,7 +226,7 @@ fun TDLibSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = password.isNotBlank() && !busy,
                                 onClick = {
-                                    scope.launch {
+                                    vm.launch {
                                         busy = true
                                         note = td.submitPassword(password)
                                         if (note == null) password = ""
@@ -238,7 +238,7 @@ fun TDLibSettingsScreen(
                     }
                     is TDAuthState.Ready -> {
                         LinkRow("刷新已加入的频道 / 群", Icons.Outlined.Refresh, trailing = "${td.chats.size}") {
-                            scope.launch {
+                            vm.launch {
                                 busy = true
                                 td.loadChats()
                                 busy = false
@@ -279,7 +279,7 @@ fun TDLibSettingsScreen(
                         if (!td.sensitiveCanChange) {
                             note = "Telegram 暂不允许此账号在第三方客户端修改该项"
                         } else {
-                            scope.launch {
+                            vm.launch {
                                 runCatching { td.setSensitive(on) }
                                     .onFailure { note = "修改失败：${it.message}" }
                             }
@@ -301,7 +301,7 @@ fun TDLibSettingsScreen(
             destructive = true,
             onConfirm = {
                 confirmLogout = false
-                scope.launch { td.logOut(); note = "已退出登录" }
+                vm.launch { td.logOut(); note = "已退出登录" }
             },
         )
     }
@@ -322,15 +322,15 @@ fun TDChatScreen(
     val td = IdjApp.instance.tdlib
     val store = IdjApp.instance.tg
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val vm: TDChatViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tdchat-$chatId")
     val listState = rememberLazyListState()
 
-    val posts = remember { mutableStateListOf<TGPost>() }
+    val posts = vm.posts
     var query by remember { mutableStateOf("") }
-    var activeQuery by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var hasMore by remember { mutableStateOf(true) }
+    var activeQuery by vm::activeQuery
+    val loading = vm.loading
+    val error = vm.error
+    val hasMore = vm.hasMore
     var botSheet by remember { mutableStateOf<TGBotLink?>(null) }
 
     val channel = remember(title, chatId) { TGChannel(username = "td$chatId", title = title) }
@@ -342,30 +342,9 @@ fun TDChatScreen(
         if (bot != null) botSheet = bot else openExternal(u)
     }
 
-    suspend fun loadPage(reset: Boolean) {
-        if (loading) return
-        loading = true
-        error = null
-        try {
-            val cursor = if (reset) 0 else (posts.minOfOrNull { it.msgId } ?: 0)
-            val batch = if (activeQuery.isBlank()) {
-                td.history(chatId, "td$chatId", before = cursor)
-            } else {
-                td.search(chatId, "td$chatId", activeQuery, before = cursor)
-            }
-            if (reset) posts.clear()
-            val seen = posts.mapTo(HashSet()) { it.id }
-            val fresh = batch.filter { seen.add(it.id) }
-            posts.addAll(fresh)
-            hasMore = fresh.isNotEmpty()
-        } catch (t: Throwable) {
-            error = t.message ?: "加载失败"
-        } finally {
-            loading = false
-        }
-    }
+    fun loadPage(reset: Boolean) = vm.loadPage(chatId, reset)
 
-    LaunchedEffect(chatId) { loadPage(reset = true) }
+    LaunchedEffect(chatId) { vm.ensureLoaded(chatId) }
 
     val onMedia: (TGPost, Int) -> Unit = { p, idx ->
         val m = p.media[idx]
@@ -400,7 +379,7 @@ fun TDChatScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = {
                             activeQuery = query.trim()
-                            scope.launch { loadPage(reset = true) }
+                            loadPage(reset = true)
                         }),
                     )
                     GlassButton(
@@ -409,7 +388,7 @@ fun TDChatScreen(
                         size = ButtonSize.Small,
                         onClick = {
                             activeQuery = query.trim()
-                            scope.launch { loadPage(reset = true) }
+                            loadPage(reset = true)
                         },
                     )
                 }
@@ -467,10 +446,11 @@ internal fun TGBotSheet(
 ) {
     val c = IdjThemeColors
     val td = IdjApp.instance.tdlib
-    val scope = rememberCoroutineScope()
-    var replies by remember { mutableStateOf<List<TGPost>>(emptyList()) }
-    var running by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val vm: TGBotSheetViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tgbot-${link.bot}-${link.payload}")
+    androidx.compose.runtime.DisposableEffect(vm) { onDispose { vm.reset() } }
+    val replies = vm.replies
+    val running = vm.running
+    val error = vm.error
 
     GlassBottomSheet(onDismiss, title = "机器人链接 @${link.bot}", doneText = "完成", scroll = true) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -493,14 +473,7 @@ internal fun TGBotSheet(
                         modifier = Modifier.weight(1f),
                         enabled = !running,
                         onClick = {
-                            scope.launch {
-                                running = true
-                                error = null
-                                runCatching { td.startBot(link) }
-                                    .onSuccess { replies = it }
-                                    .onFailure { error = it.message ?: "发送失败" }
-                                running = false
-                            }
+                            vm.start(link)
                         },
                     )
                 }
