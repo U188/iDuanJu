@@ -65,7 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -118,24 +117,18 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
     val accounts = IdjApp.instance.pluginAccounts
     val go = LocalNavigate.current
     val metrics = LocalLayoutMetrics.current
-    val scope = rememberCoroutineScope()
+    val vm: MusicSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "music-settings")
 
     var loginPluginId by remember { mutableStateOf<String?>(null) }
     var showAddNAS by remember { mutableStateOf(false) }
     var showImportLX by remember { mutableStateOf(false) }
     var showImportMF by remember { mutableStateOf(false) }
     var showEffects by remember { mutableStateOf(false) }
-    var toast by remember { mutableStateOf<String?>(null) }
+    var toast by vm::toast
 
     val musicPlugins = pluginsStore.plugins.filter { it.type == "music" }
 
-    fun notify(msg: String) {
-        toast = msg
-        scope.launch {
-            delay(2200)
-            if (toast == msg) toast = null
-        }
-    }
+    fun notify(msg: String) = vm.notify(msg)
 
     val bottomPad = if (player.shouldShowGlobalMiniBar) 96.dp else 32.dp
 
@@ -238,14 +231,14 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                                             TextButton(
                                                 enabled = !isSyncing,
                                                 onClick = {
-                                                    scope.launch {
+                                                    vm.launch {
                                                         accounts.syncAccount(rec.id, force = true)
                                                         accounts.lastSyncNote[rec.id]?.let { notify(it) }
                                                     }
                                                 },
                                             ) { Text(if (isSyncing) "同步中…" else "同步云歌单", color = YMColors.fg, fontSize = 12.sp) }
                                             TextButton(onClick = {
-                                                scope.launch {
+                                                vm.launch {
                                                     accounts.logout(rec.id)
                                                     notify("已退出 ${rec.name}")
                                                 }
@@ -365,7 +358,7 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                                     Text("共 ${sub.pluginCount} 个插件 · ${sub.url}", fontSize = 11.sp, color = YMColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 IconButton(onClick = {
-                                    scope.launch {
+                                    vm.launch {
                                         runCatching { mfStore.refreshSubscription(sub) }
                                             .onSuccess { notify("订阅已更新：导入 ${it.plugins.size} 个插件") }
                                             .onFailure { notify("订阅更新失败：${it.message}") }
@@ -412,7 +405,7 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                                     }
                                     if (!(cfg.sourceURL ?: cfg.srcUrl).isNullOrBlank()) {
                                         IconButton(onClick = {
-                                            scope.launch {
+                                            vm.launch {
                                                 runCatching { mfStore.refresh(cfg) }
                                                     .onSuccess { notify("已更新 ${it.name} v${it.version}") }
                                                     .onFailure { notify("更新失败：${it.message}") }
@@ -502,7 +495,7 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                                     }
                                     if (!cfg.sourceURL.isNullOrBlank()) {
                                         IconButton(onClick = {
-                                            scope.launch {
+                                            vm.launch {
                                                 runCatching { lxStore.refresh(cfg) }
                                                     .onSuccess { notify("已更新 ${it.name} v${it.version}") }
                                                     .onFailure { notify("更新失败：${it.message}") }
@@ -577,7 +570,7 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                                 Text(cfg.serverURL, fontSize = 11.5.sp, color = YMColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text("同步", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = YMColors.accent, modifier = Modifier.clickable {
-                                scope.launch {
+                                vm.launch {
                                     notify("正在直连 ${cfg.name}…")
                                     val t = MusicProviderHub.fetchNASTracks(cfg)
                                     store.updateNASTracks(t, cfg.id)
@@ -670,7 +663,7 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                 onLoggedIn = {
                     loginPluginId = null
                     notify("登录成功")
-                    scope.launch { store.syncCloudPlaylists() }
+                    vm.launch { store.syncCloudPlaylists() }
                 },
             )
         }
@@ -683,7 +676,7 @@ fun MusicSettingsScreen(onBack: () -> Unit) {
                 store.saveNAS(cfg)
                 showAddNAS = false
                 notify("已保存 ${cfg.kind.label} 直连配置")
-                scope.launch {
+                vm.launch {
                     val tracks = MusicProviderHub.fetchNASTracks(cfg)
                     store.updateNASTracks(tracks, cfg.id)
                     if (tracks.isNotEmpty()) notify("已直连 ${cfg.name}：加载 ${tracks.size} 首")
@@ -728,7 +721,7 @@ private fun MusicImportLXDialog(
     onImported: (String) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
+    val vm: MusicSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "music-settings")
     val lxStore = IdjApp.instance.lxMusicStore
     var urlText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -736,7 +729,7 @@ private fun MusicImportLXDialog(
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
+        vm.launch {
             busy = true; errorMsg = null
             runCatching {
                 val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -775,7 +768,7 @@ private fun MusicImportLXDialog(
                         if ((clip.startsWith("http://") || clip.startsWith("https://")) && !clip.contains('\n')) {
                             urlText = clip
                         } else {
-                            scope.launch {
+                            vm.launch {
                                 busy = true; errorMsg = null
                                 runCatching { lxStore.importScript(clip) }
                                     .onSuccess { cfg -> busy = false; onImported("已导入洛雪源「${cfg.name}」(${cfg.platformBadges.joinToString("/")})") }
@@ -798,7 +791,7 @@ private fun MusicImportLXDialog(
         },
         confirmButton = {
             TextButton(enabled = !busy && urlText.isNotBlank(), onClick = {
-                scope.launch {
+                vm.launch {
                     busy = true; errorMsg = null
                     runCatching { lxStore.importFromUrl(urlText) }
                         .onSuccess { cfg -> busy = false; onImported("已导入洛雪源「${cfg.name}」(${cfg.platformBadges.joinToString("/")})") }
@@ -818,7 +811,7 @@ private fun MusicImportMFDialog(
     onImported: (String) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
+    val vm: MusicSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "music-settings")
     val mfStore = IdjApp.instance.musicFreeStore
     var urlText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -826,7 +819,7 @@ private fun MusicImportMFDialog(
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
+        vm.launch {
             busy = true; errorMsg = null
             runCatching {
                 val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -865,7 +858,7 @@ private fun MusicImportMFDialog(
                         if ((clip.startsWith("http://") || clip.startsWith("https://")) && !clip.contains('\n')) {
                             urlText = clip
                         } else {
-                            scope.launch {
+                            vm.launch {
                                 busy = true; errorMsg = null
                                 runCatching { mfStore.importScript(clip) }
                                     .onSuccess { cfg -> busy = false; onImported("已导入 MusicFree「${cfg.name}」(${cfg.capabilityBadges.joinToString("/")})") }
@@ -888,7 +881,7 @@ private fun MusicImportMFDialog(
         },
         confirmButton = {
             TextButton(enabled = !busy && urlText.isNotBlank(), onClick = {
-                scope.launch {
+                vm.launch {
                     busy = true; errorMsg = null
                     runCatching { mfStore.importFromURL(urlText) }
                         .onSuccess { res ->
