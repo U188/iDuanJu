@@ -31,10 +31,11 @@ internal class FeedGridViewModel : ViewModel() {
     var error by mutableStateOf<String?>(null)
     var verify by mutableStateOf<VerificationRequiredException?>(null)
 
-    /** First call seeds state from the cache bucket; later calls are no-ops. */
+    /** Seeds state from the cache bucket; re-seeds if the cache hands out a different bucket. */
     fun bind(b: FeedGridCache.Bucket) {
-        if (bucket != null) return
+        if (bucket === b) return
         bucket = b
+        items.clear()
         items.addAll(b.items)
         page = b.page
         hasMore = b.hasMore
@@ -54,6 +55,8 @@ internal class FeedGridViewModel : ViewModel() {
             if (reset) {
                 items.clear()
                 b.items.clear()
+                b.firstIndex = 0
+                b.firstOffset = 0
             }
             val seen = items.map { it.seriesId }.toHashSet()
             val fresh = p.items.filter { seen.add(it.seriesId) }

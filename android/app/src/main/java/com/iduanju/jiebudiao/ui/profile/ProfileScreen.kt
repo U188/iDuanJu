@@ -76,7 +76,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}) {
     val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri == null || backupBusy) return@rememberLauncherForActivityResult
         backupBusy = true
-        scope.launch {
+        scope.launch { try {
             runCatching {
                 val bytes = AppBackup.createBackupData(appCtx)
                 withContext(Dispatchers.IO) {
@@ -85,21 +85,21 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}) {
                 val kb = maxOf(1, bytes.size / 1024)
                 "已导出完整备份（$kb KB）"
             }.onSuccess(notify).onFailure { notify("备份导出失败：${it.message ?: "未知错误"}") }
-            backupBusy = false
+            } finally { backupBusy = false }
         }
     }
 
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null || backupBusy) return@rememberLauncherForActivityResult
         backupBusy = true
-        scope.launch {
+        scope.launch { try {
             runCatching {
                 val bytes = withContext(Dispatchers.IO) {
                     appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取备份文件")
                 }
                 AppBackup.restore(appCtx, bytes).toastText
             }.onSuccess(notify).onFailure { notify("恢复失败：${it.message ?: "文件无效"}") }
-            backupBusy = false
+            } finally { backupBusy = false }
         }
     }
 
