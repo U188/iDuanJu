@@ -230,7 +230,7 @@ fun MangaHomePage(onOpen: (String) -> Unit) {
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val failure = error
                 when {
-                    failure != null && items.isEmpty() -> ErrorState(failure) { error = null; hasMore = true; scope.launch { more() } }
+                    failure != null && items.isEmpty() -> ErrorState(failure) { error = null; hasMore = true; more() }
                     failure != null -> Text(failure, color = c.accentWarm, fontSize = 12.sp)
                     loading && items.isNotEmpty() -> GlassSpinner(size = 22.dp, color = c.secondary, stroke = 2.dp)
                 }
