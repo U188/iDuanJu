@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.music
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -114,7 +116,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -172,31 +173,32 @@ fun MusicHomePage(
     val player = IdjApp.instance.musicPlayer
     val go = LocalNavigate.current
     val metrics = LocalLayoutMetrics.current
-    val scope = rememberCoroutineScope()
+    val vm: MusicHomeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "music-home")
+    val scope = vm.scope
     val bottomInset = if (isRootTab) rootBottomInset() else 24.dp
 
     var subTab by remember { mutableStateOf(MusicSubTab.DISCOVER) }
-    var chartPluginId by remember { mutableStateOf<String?>(null) }
-    var charts by remember { mutableStateOf<List<MusicChart>>(emptyList()) }
-    var dailyTracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
-    var dailyIsPersonalized by remember { mutableStateOf(false) }
-    var recommendedPlaylists by remember { mutableStateOf<List<MusicPlaylist>>(emptyList()) }
-    var recPlaylistsPersonalized by remember { mutableStateOf(false) }
-    var fmTracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
-    var fmIsPersonalized by remember { mutableStateOf(false) }
-    var fmSourceLabel by remember { mutableStateOf("私人 FM") }
-    var loadingFM by remember { mutableStateOf(false) }
-    var loadingCharts by remember { mutableStateOf(false) }
-    var searchText by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
-    var searching by remember { mutableStateOf(false) }
+    var chartPluginId by vm::chartPluginId
+    var charts by vm::charts
+    var dailyTracks by vm::dailyTracks
+    var dailyIsPersonalized by vm::dailyIsPersonalized
+    var recommendedPlaylists by vm::recommendedPlaylists
+    var recPlaylistsPersonalized by vm::recPlaylistsPersonalized
+    var fmTracks by vm::fmTracks
+    var fmIsPersonalized by vm::fmIsPersonalized
+    var fmSourceLabel by vm::fmSourceLabel
+    var loadingFM by vm::loadingFM
+    var loadingCharts by vm::loadingCharts
+    var searchText by vm::searchText
+    var searchResults by vm::searchResults
+    var searching by vm::searching
     var showYueqian by remember { mutableStateOf(false) }
-    var yueqianHook by remember { mutableStateOf("谁都只得那双手 靠拥抱亦难任你拥有") }
+    var yueqianHook by vm::yueqianHook
     var archiveIndex by remember { mutableIntStateOf(0) }
     var librarySegment by remember { mutableIntStateOf(0) }
     var showNewPlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
-    var toast by remember { mutableStateOf<String?>(null) }
+    var toast by vm::toast
 
     fun showToast(msg: String) {
         toast = msg
@@ -553,4 +555,26 @@ fun MusicHomePage(
             },
         )
     }
+}
+
+
+/** Discover/charts/search/FM state for the music home; work runs in viewModelScope using app-level stores only. */
+internal class MusicHomeViewModel : androidx.lifecycle.ViewModel() {
+    var chartPluginId by mutableStateOf<String?>(null)
+    var charts by mutableStateOf<List<MusicChart>>(emptyList())
+    var dailyTracks by mutableStateOf<List<MusicTrack>>(emptyList())
+    var dailyIsPersonalized by mutableStateOf(false)
+    var recommendedPlaylists by mutableStateOf<List<MusicPlaylist>>(emptyList())
+    var recPlaylistsPersonalized by mutableStateOf(false)
+    var fmTracks by mutableStateOf<List<MusicTrack>>(emptyList())
+    var fmIsPersonalized by mutableStateOf(false)
+    var fmSourceLabel by mutableStateOf("私人 FM")
+    var loadingFM by mutableStateOf(false)
+    var loadingCharts by mutableStateOf(false)
+    var searchText by mutableStateOf("")
+    var searchResults by mutableStateOf<List<MusicTrack>>(emptyList())
+    var searching by mutableStateOf(false)
+    var yueqianHook by mutableStateOf("谁都只得那双手 靠拥抱亦难任你拥有")
+    var toast by mutableStateOf<String?>(null)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
