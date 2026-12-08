@@ -301,7 +301,7 @@ internal fun NovelSourceDebugSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    var query by remember(source.id) { mutableStateOf(source.rules("ruleSearch").optString("checkKeyWord").ifBlank { "我的" }) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable(source.id) { mutableStateOf(source.rules("ruleSearch").optString("checkKeyWord").ifBlank { "我的" }) }
     val vm: NovelDebugViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-debug-${source.id}")
     val busy = vm.busy
     val events = vm.events
@@ -351,7 +351,7 @@ internal fun NovelSourceCheckSheet(
     onDismiss: () -> Unit,
 ) {
     val c = IdjThemeColors
-    var keyword by remember { mutableStateOf("我的") }
+    var keyword by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("我的") }
     var filter by remember { mutableStateOf("全部") }
     val vm: NovelCheckViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "novel-check")
     val busy = vm.busy
