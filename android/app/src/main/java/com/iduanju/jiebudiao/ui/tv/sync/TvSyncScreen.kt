@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.ui.tv.sync
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,15 +82,15 @@ fun TvSyncScreen() {
 @Composable
 private fun SyncAside(sync: WebDAVSync, modifier: Modifier) {
     val toast = LocalTvToast.current
-    val scope = rememberCoroutineScope()
-    var result by remember { mutableStateOf<String?>(null) }
-    var isError by remember { mutableStateOf(false) }
-    val onDone: (String, Boolean) -> Unit = { message, failed -> result = message; isError = failed; toast.show(message) }
+    val vm: TvSyncViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tv-sync")
+    val result = vm.result
+    val isError = vm.isError
+    vm.pendingToast?.let { msg -> androidx.compose.runtime.LaunchedEffect(msg) { vm.pendingToast = null; toast.show(msg) } }
     CompositionLocalProvider(LocalTvCatchAll provides SYNC_ASIDE) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(TvDimens.spaceLg)) {
             Text("WebDAV 多端同步", color = IdjThemeColors.text, fontSize = TvDimens.textDisplay, fontWeight = FontWeight.ExtraBold)
             StatusCard(sync)
-            ActionButtons(sync) { kind -> runOperation(sync, scope, kind, onDone) }
+            ActionButtons(sync) { kind -> vm.run(sync, kind) }
             result?.let { Text(it, color = if (isError) IdjThemeColors.danger else IdjThemeColors.ok, fontSize = TvDimens.textSmall, modifier = Modifier.testTag("sync:result")) }
             PulledSection(sync.lastPulled)
         }
@@ -103,20 +104,6 @@ private fun SyncMain(sync: WebDAVSync, modifier: Modifier) {
     val host = LocalTvOverlayHost.current
     CompositionLocalProvider(LocalTvCatchAll provides SYNC_MAIN) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(TvDimens.spaceXl)) { MainGroups(sync, host, toast) }
-    }
-}
-
-/** 忙碌时再按无效；结果写入页面状态并弹 Toast（原版 runAction）。 */
-private fun runOperation(sync: WebDAVSync, scope: kotlinx.coroutines.CoroutineScope, kind: String, onDone: (String, Boolean) -> Unit) {
-    if (sync.busy != null) return
-    scope.launch {
-        try {
-            onDone(runKind(sync, kind), false)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            onDone(e.message ?: "操作失败", true)
-        }
     }
 }
 
@@ -276,4 +263,23 @@ private fun AutoSyncRow(sync: WebDAVSync, toast: com.iduanju.jiebudiao.ui.tv.foc
             toast.show(if (sync.autoSync) "已开启自动多端同步" else "已关闭自动多端同步")
         }
     }, trailing = { TvToggleSwitch(sync.autoSync) })
+}
+
+
+/** Sync result for [SyncAside]; actions run in viewModelScope, the toast is shown by the page via [pendingToast]. */
+internal class TvSyncViewModel : androidx.lifecycle.ViewModel() {
+    var result by androidx.compose.runtime.mutableStateOf<String?>(null); private set
+    var isError by androidx.compose.runtime.mutableStateOf(false); private set
+    var pendingToast by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    /** Ignored while a sync is running (original runAction behaviour). */
+    fun run(sync: WebDAVSync, kind: String) {
+        if (sync.busy != null) return
+        viewModelScope.launch {
+            val (msg, failed) = try { runKind(sync, kind) to false }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { (e.message ?: "操作失败") to true }
+            result = msg; isError = failed; pendingToast = msg
+        }
+    }
 }
