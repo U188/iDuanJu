@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.audiobook
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -135,8 +137,9 @@ private fun AudiobookChapters(
         disabledContentColor = colors.secondary.copy(alpha = .38f),
     )
     var descending by remember(book.key) { mutableStateOf(false) }
-    var busy by remember(book.key) { mutableStateOf(false) }
-    var error by remember(book.key) { mutableStateOf<String?>(null) }
+    val loadVm: AudiobookChapterLoadViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "audiobook-chapters-${book.key}")
+    val busy = loadVm.busy
+    val error = loadVm.error
     val chapters = if (descending) player.directory.chapters.asReversed() else player.directory.chapters
     val listened = IdjApp.instance.audiobookStore.listenedChapters(book)
     val list = rememberLazyListState()
@@ -161,15 +164,26 @@ private fun AudiobookChapters(
                 }
             }
             if (player.directory.hasMore) item {
-                TextButton(enabled = !busy, colors = actionColors, onClick = { scope.launch {
-                    busy = true; error = null
-                    try { player.loadMoreChapters() }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) { error = audioError(e) }
-                    finally { busy = false }
-                } }) { Text(if (busy) "加载中…" else "加载更多章节") }
+                TextButton(enabled = !busy, colors = actionColors, onClick = { loadVm.run { player.loadMoreChapters() } }) { Text(if (busy) "加载中…" else "加载更多章节") }
             }
             error?.let { item { Text(it, color = colors.danger) } }
+        }
+    }
+}
+
+
+/** "Load more chapters" state; runs in viewModelScope so rotation never cancels it. Player data is app-level. */
+internal class AudiobookChapterLoadViewModel : androidx.lifecycle.ViewModel() {
+    var busy by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    fun run(block: suspend () -> Unit) {
+        if (busy) return
+        viewModelScope.launch {
+            busy = true; error = null
+            try { block() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = audioError(e) }
+            finally { busy = false }
         }
     }
 }
