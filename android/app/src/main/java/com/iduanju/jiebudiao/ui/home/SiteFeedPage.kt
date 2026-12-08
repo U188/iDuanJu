@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
  * In-memory feed cache so navigating into DetailScreen and pressing Back never re-fetches the site/plugin
  * from scratch or loses the selected category and scroll position. Pull-to-refresh clears and reloads.
  */
-private object FeedGridCache {
+internal object FeedGridCache {
     class Bucket(
         val items: MutableList<HGSeries> = mutableListOf(),
         var page: Int = 1,
@@ -107,13 +107,13 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
     val safeSel = sel.coerceIn(0, (cats.size - 1).coerceAtLeast(0))
     val activeCat = cats.getOrNull(safeSel)?.first ?: ""
     val bucket = remember(key, activeCat) { FeedGridCache.bucket(key, activeCat) }
-    val items = remember(key, activeCat) { mutableStateListOf<HGSeries>().apply { addAll(bucket.items) } }
-    var page by remember(key, activeCat) { mutableIntStateOf(bucket.page) }
-    var hasMore by remember(key, activeCat) { mutableStateOf(bucket.hasMore) }
-    var loading by remember(key, activeCat) { mutableStateOf(false) }
-    var refreshing by remember(key, activeCat) { mutableStateOf(false) }
-    var error by remember(key, activeCat) { mutableStateOf<String?>(null) }
-    var verify by remember(key, activeCat) { mutableStateOf<com.iduanju.jiebudiao.core.util.VerificationRequiredException?>(null) }
+    val vm: FeedGridViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "feedgrid-$key|$activeCat")
+    remember(vm, bucket) { vm.bind(bucket) }
+    val items = vm.items
+    val loading = vm.loading
+    val refreshing = vm.refreshing
+    val error = vm.error
+    val verify = vm.verify
     // One scroll position per category; the chip row keeps its own across them.
     val grid = rememberSaveable(key, activeCat, saver = LazyGridState.Saver) { LazyGridState(bucket.firstIndex, bucket.firstOffset) }
     val chips = rememberLazyListState()
@@ -126,37 +126,7 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
         }
     }
 
-    suspend fun more(reset: Boolean = false) {
-        if (loading) return
-        if (!reset && !hasMore) return
-        loading = true
-        if (reset) refreshing = true
-        try {
-            val targetPage = if (reset) 1 else page
-            val p = withContext(Dispatchers.IO) { load(activeCat, targetPage) }
-            if (reset) {
-                items.clear()
-                bucket.items.clear()
-            }
-            val seen = items.map { it.seriesId }.toHashSet()
-            val fresh = p.items.filter { seen.add(it.seriesId) }
-            items.addAll(fresh)
-            bucket.items.addAll(fresh)
-            hasMore = p.hasMore
-            page = targetPage + 1
-            bucket.hasMore = hasMore
-            bucket.page = page
-            bucket.loaded = true
-            error = null
-            verify = null
-        } catch (e: CancellationException) { throw e }
-        catch (e: com.iduanju.jiebudiao.core.util.VerificationRequiredException) { verify = e; error = "需要验证" }
-        catch (e: Exception) { error = e.message ?: "加载失败" }
-        finally {
-            loading = false
-            refreshing = false
-        }
-    }
+    suspend fun more(reset: Boolean = false) = vm.more(load, activeCat, reset)
     LaunchedEffect(key, activeCat) {
         if (!bucket.loaded && items.isEmpty()) more()
     }
@@ -168,7 +138,7 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
     Box(Modifier.fillMaxSize()) {
         GlassPullToRefresh(
             isRefreshing = refreshing,
-            onRefresh = { scope.launch { more(reset = true) } },
+            onRefresh = { vm.launch { more(reset = true) } },
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyVerticalGrid(GridCells.Fixed(cols), state = grid, modifier = Modifier.fillMaxSize(),
@@ -195,8 +165,8 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
                 if (items.isEmpty()) {
                     val v = verify
                     when {
-                        v != null -> item("state", full, "state") { com.iduanju.jiebudiao.huangguo.VerifyRequiredState(v) { scope.launch { more() } } }
-                        error != null -> item("state", full, "state") { ErrorState("加载失败", note = error) { scope.launch { more() } } }
+                        v != null -> item("state", full, "state") { com.iduanju.jiebudiao.huangguo.VerifyRequiredState(v) { vm.launch { more() } } }
+                        error != null -> item("state", full, "state") { ErrorState("加载失败", note = error) { vm.launch { more() } } }
                         loading || !bucket.loaded -> items(cols * 3, key = { "skeleton$it" }, contentType = { "skeleton" }) { PosterSkeleton() }
                         else -> item("state", full, "state") {
                             EmptyState("该分类暂无内容", note = "部分采集站的父分类不直接提供资源，请选择动作片、国产剧等具体分类。", icon = Icons.Rounded.VideoLibrary)
@@ -207,8 +177,8 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
                         val v = verify
                         when {
                             loading && !refreshing -> GlassSpinner(size = 24.dp)
-                            v != null -> com.iduanju.jiebudiao.huangguo.VerifyRequiredState(v) { scope.launch { more() } }
-                            error != null -> GlassTextButton(error!! + " · 点击重试", color = c.secondary, fontSize = 13.sp) { scope.launch { more() } }
+                            v != null -> com.iduanju.jiebudiao.huangguo.VerifyRequiredState(v) { vm.launch { more() } }
+                            error != null -> GlassTextButton(error!! + " · 点击重试", color = c.secondary, fontSize = 13.sp) { vm.launch { more() } }
                         }
                     }
                 }
@@ -234,10 +204,8 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
                 }
             }
             RefreshDisc(refreshing, !loading, Modifier) {
-                scope.launch {
-                    grid.animateScrollToItem(0)
-                    more(reset = true)
-                }
+                scope.launch { grid.animateScrollToItem(0) }
+                vm.launch { more(reset = true) }
             }
         }
     }
