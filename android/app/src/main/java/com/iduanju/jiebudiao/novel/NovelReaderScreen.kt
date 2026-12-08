@@ -362,7 +362,7 @@ internal fun NovelReaderScreen(
                                             } else {
                                                 fontBusy=id;fontError=null
                                                 scope.launch {
-                                                    try {ReaderFontDownload.fetch(context,id);fontRevision++}
+                                                    try {ReaderFontDownload.fetch(context.applicationContext,id);fontRevision++}
                                                     catch(e:CancellationException){throw e}
                                                     catch(e:Exception){fontError=e.message}
                                                     finally {fontBusy=null}
