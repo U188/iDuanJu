@@ -171,7 +171,8 @@ private fun mineActions(navigate: (String) -> Unit, toast: com.iduanju.jiebudiao
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val host = com.iduanju.jiebudiao.ui.tv.components.LocalTvOverlayHost.current
     val up = IdjApp.instance.updater
-    val onUpdate: () -> Unit = { up.manualCheckAsync { toast.show(it ?: "已是最新版本") } }
+    up.pendingCheckMessage?.let { msg -> androidx.compose.runtime.LaunchedEffect(msg) { up.pendingCheckMessage = null; toast.show(msg) } }
+    val onUpdate: () -> Unit = { up.manualCheckAsync() }
     val onUpdateMirror: () -> Unit = {
         com.iduanju.jiebudiao.ui.tv.components.openTextEntry(
             host,

@@ -27,7 +27,9 @@ class AppUpdater(private val ctx: Context) {
     /** App-lifetime scope (ctx is the Application): dialogs closing or rotating never cancel a download. */
     private val asyncScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     fun downloadAsync(r: AppRelease) = asyncScope.launch { download(r) }
-    fun manualCheckAsync(onDone: suspend (String?) -> Unit) = asyncScope.launch { onDone(manualCheck()) }
+    /** Result of the last manual check for the UI to show once (no UI callback is held at app scope). */
+    var pendingCheckMessage by mutableStateOf<String?>(null)
+    fun manualCheckAsync() = asyncScope.launch { pendingCheckMessage = manualCheck() ?: "已是最新版本" }
     sealed interface Phase {
         data object Idle : Phase
         data class Downloading(val read: Long, val total: Long) : Phase
