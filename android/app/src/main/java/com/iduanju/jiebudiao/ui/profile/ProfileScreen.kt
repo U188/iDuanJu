@@ -62,12 +62,14 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}) {
     val lib = ia.library
     val go = LocalNavigate.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
+    val vm: ProfileViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "profile")
+    val scope = vm.scope
+    val appCtx = ctx.applicationContext
+    var message by vm::message
     var loginPluginId by remember { mutableStateOf<String?>(null) }
     var confirmLogoutPlugin by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editUpdateMirror by remember { mutableStateOf(false) }
-    var backupBusy by remember { mutableStateOf(false) }
+    var backupBusy by vm::backupBusy
     // Most rows sit far above the footer that shows the outcome, so it is also announced as a toast.
     val notify: (String) -> Unit = { message = it; GlassToast.show(it, long = true) }
 
@@ -76,9 +78,9 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}) {
         backupBusy = true
         scope.launch {
             runCatching {
-                val bytes = AppBackup.createBackupData(ctx)
+                val bytes = AppBackup.createBackupData(appCtx)
                 withContext(Dispatchers.IO) {
-                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入目标文件")
+                    appCtx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入目标文件")
                 }
                 val kb = maxOf(1, bytes.size / 1024)
                 "已导出完整备份（$kb KB）"
@@ -93,9 +95,9 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}) {
         scope.launch {
             runCatching {
                 val bytes = withContext(Dispatchers.IO) {
-                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取备份文件")
+                    appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取备份文件")
                 }
-                AppBackup.restore(ctx, bytes).toastText
+                AppBackup.restore(appCtx, bytes).toastText
             }.onSuccess(notify).onFailure { notify("恢复失败：${it.message ?: "文件无效"}") }
             backupBusy = false
         }
@@ -265,10 +267,10 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}) {
             }
             RowDivider()
             ActRow("清空封面缓存", ProfileIcons.photos, scope, notify) {
-                coil.Coil.imageLoader(ctx).let { l -> l.memoryCache?.clear(); withContext(Dispatchers.IO) { l.diskCache?.clear() } }; "封面缓存已清空"
+                coil.Coil.imageLoader(appCtx).let { l -> l.memoryCache?.clear(); withContext(Dispatchers.IO) { l.diskCache?.clear() } }; "封面缓存已清空"
             }
             RowDivider()
-            ActRow("清空播放缓存", ProfileIcons.trash, scope, notify) { withContext(Dispatchers.IO) { java.io.File(ctx.cacheDir, "hg-play").deleteRecursively() }; "播放缓存已清空" }
+            ActRow("清空播放缓存", ProfileIcons.trash, scope, notify) { withContext(Dispatchers.IO) { java.io.File(appCtx.cacheDir, "hg-play").deleteRecursively() }; "播放缓存已清空" }
         }
     }
 
