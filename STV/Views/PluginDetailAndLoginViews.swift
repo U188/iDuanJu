@@ -42,7 +42,7 @@ struct PluginSubscriptionDetailView: View {
         return visibleEntries.filter { e in
             if selectedType != "all", e.type != selectedType { return false }
             let inst = store.plugin(e.id)
-            let hasUpd = inst != nil && e.version != nil && PluginManifest.compare(e.version!, inst!.manifest.version) > 0
+            let hasUpd = inst.map { e.isUpdate(of: $0) } ?? false
             switch stateFilter {
             case .all: break
             case .missing: if inst != nil { return false }
@@ -59,7 +59,7 @@ struct PluginSubscriptionDetailView: View {
     private var actionableInView: [PluginSubscription.Entry] {
         filteredEntries.filter { e in
             guard let inst = store.plugin(e.id) else { return true }
-            return e.version != nil && PluginManifest.compare(e.version!, inst.manifest.version) > 0
+            return e.isUpdate(of: inst)
         }
     }
 
@@ -268,7 +268,7 @@ struct PluginSubscriptionDetailView: View {
     private func entryRow(_ e: PluginSubscription.Entry, subURL: String) -> some View {
         let pType = e.type.flatMap(PluginType.init(rawValue:)) ?? .video
         let inst = store.plugin(e.id)
-        let hasUpd = inst != nil && e.version != nil && PluginManifest.compare(e.version!, inst!.manifest.version) > 0
+        let hasUpd = inst.map { e.isUpdate(of: $0) } ?? false
         let fromOther = inst.flatMap { rec -> String? in
             guard rec.origin != "订阅：" + subURL else { return nil }
             return shortPluginOrigin(rec.origin, subscriptions: store.subscriptions)

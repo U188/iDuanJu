@@ -22,7 +22,8 @@ impl PluginType {
         match self {
             PluginType::Video | PluginType::Shortdrama => &["detail", "play"],
             PluginType::Comic => &["detail", "pages"],
-            PluginType::Live | PluginType::Music => &["play"],
+            PluginType::Live => &["play"],
+            PluginType::Music => &["play"],
             PluginType::Novel => &["detail", "chapters", "content"],
             PluginType::Audiobook => &["detail", "chapters", "play"],
         }
@@ -191,6 +192,12 @@ pub struct CategoryDef {
     pub group: Option<String>,
     #[serde(default)]
     pub is_home: bool,
+    /// Plugin-declared subcategories; hosts honor at most 3 levels.
+    #[serde(default)]
+    pub children: Vec<CategoryDef>,
+    /// False = group-only node: expand children instead of calling `category()` with this id.
+    #[serde(default = "default_true")]
+    pub selectable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -425,6 +432,9 @@ pub struct MediaDetail {
     pub nested_items: Vec<MediaItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unauthorized_media_domains: Vec<String>,
+    /// Live room (`type: "live"` plugin or `live: true`).
+    #[serde(default)]
+    pub is_live: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1101,6 +1111,8 @@ pub struct AppSettings {
     pub home_aliases: HashMap<String, String>,
     #[serde(default)]
     pub pinned_search_sources: Vec<String>,
+    #[serde(default)]
+    pub music_search_history: Vec<String>,
     #[serde(default = "default_audio_resume")]
     pub music_resume_policy: String, // "smart" | "always" | "manual"
     #[serde(default)]
@@ -1173,6 +1185,7 @@ impl Default for AppSettings {
             home_folders: Vec::new(),
             home_aliases: HashMap::new(),
             pinned_search_sources: Vec::new(),
+            music_search_history: Vec::new(),
             music_resume_policy: default_audio_resume(),
             webdav: None,
         }

@@ -128,7 +128,7 @@ struct PluginsView: View {
         for sub in store.subscriptions {
             for e in sub.plugins {
                 guard let ver = e.version, let inst = store.plugin(e.id),
-                      PluginManifest.compare(ver, inst.manifest.version) > 0 else { continue }
+                      e.isUpdate(of: inst) else { continue }
                 if let prev = map[e.id], PluginManifest.compare(prev.0, ver) >= 0 { continue }
                 map[e.id] = (ver, resolvedSubManifestURL(e.manifest, base: sub.url), sub.url)
             }
@@ -200,8 +200,8 @@ struct PluginsView: View {
 
     private func subUpdatableCount(_ s: PluginSubscription) -> Int {
         subVisibleEntries(s).filter { e in
-            guard let inst = store.plugin(e.id), let ver = e.version else { return false }
-            return PluginManifest.compare(ver, inst.manifest.version) > 0
+            guard let inst = store.plugin(e.id) else { return false }
+            return e.isUpdate(of: inst)
         }.count
     }
 

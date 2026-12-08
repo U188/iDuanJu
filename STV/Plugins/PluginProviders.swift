@@ -259,14 +259,23 @@ enum PluginOut {
     }
 
     static func categories(_ v: Any?) -> [PluginCategory] {
-        let all = ((v as? [[String: Any]]) ?? []).prefix(60).compactMap { c -> PluginCategory? in
-            let id = s(c["id"]), name = s(c["name"], max: 40)
-            guard !id.isEmpty, !name.isEmpty, !ContentFilter.isBlocked([name, id]) else { return nil }
-            let group = s(c["group"], max: 30).nilIfEmpty
-            let isHome: Bool? = (c["isHome"] as? Bool == true) ? true : nil
-            return PluginCategory(id: id, name: name, isRank: c["isRank"] as? Bool ?? false, group: group, isHome: isHome)
+        var nodes = 0
+        func parse(_ rows: [[String: Any]], _ depth: Int) -> [PluginCategory] {
+            if depth > 3 { return [] }
+            let all = rows.prefix(60).compactMap { c -> PluginCategory? in
+                nodes += 1
+                if nodes > 500 { return nil }
+                let id = s(c["id"]), name = s(c["name"], max: 40)
+                guard !id.isEmpty, !name.isEmpty, !ContentFilter.isBlocked([name, id]) else { return nil }
+                let group = s(c["group"], max: 30).nilIfEmpty
+                let isHome: Bool? = (c["isHome"] as? Bool == true) ? true : nil
+                let children: [PluginCategory] = depth < 3 ? parse((c["children"] as? [[String: Any]]) ?? [], depth + 1) : []
+                let selectable = c["selectable"] as? Bool ?? true
+                return PluginCategory(id: id, name: name, isRank: c["isRank"] as? Bool ?? false, group: group, isHome: isHome, children: children, selectable: selectable)
+            }
+            return unique(all) { $0.id }
         }
-        return unique(all) { $0.id }
+        return parse((v as? [[String: Any]]) ?? [], 1)
     }
 }
 
@@ -594,6 +603,10 @@ struct JSVideoProvider: SiteProvider {
         let actorNames = !cast.isEmpty ? cast.map(\.name) : PluginOut.strings(o["actors"])
         let epLabel = PluginOut.s(o["episodeLabel"], max: 40)
         let totalEps = max((o["totalEps"] as? NSNumber)?.intValue ?? 0, eps.count)
+        let isLiveRoom = PluginStore.allSnapshot().first(where: { $0.id == pluginID })?.manifest.type == .live || (o["live"] as? Bool ?? false)
+        let liveRelated = isLiveRoom && seasons.isEmpty
+            ? PluginOut.unique(((o["related"] as? [[String: Any]]) ?? []).prefix(60).compactMap(series)) { $0.id }
+            : seasons
         var det = HGSeriesDetail(
             source: source, seriesId: s.seriesId, title: title,
             cover: cover.isEmpty ? s.cover : PluginMedia.ref(plugin: pluginID, url: cover, headers: PluginOut.headers(o["coverHeaders"]), transform: PluginOut.transform(o["coverTransform"])),
@@ -603,13 +616,14 @@ struct JSVideoProvider: SiteProvider {
             onlineTime: (o["onlineTime"] as? NSNumber)?.intValue ?? 0,
             totalEps: totalEps,
             episodes: eps,
-            relatedSeries: seasons,
+            relatedSeries: liveRelated,
             cast: cast,
             tags: tags,
             favoriteCount: (o["favoriteCount"] as? NSNumber)?.intValue ?? 0,
-            episodeLabel: epLabel.isEmpty ? (eps.count > 1 ? "共\(eps.count)集" : "长视频") : epLabel,
+            episodeLabel: isLiveRoom ? "直播" : epLabel.isEmpty ? (eps.count > 1 ? "共\(eps.count)集" : "长视频") : epLabel,
             lines: playLines.count > 1 ? playLines : []
         )
+        det.isLive = isLiveRoom
         det.rating = (o["rating"] as? NSNumber)?.doubleValue ?? 0
         det.ratingCount = PluginOut.s(o["ratingCount"], max: 40)
         det.hotText = PluginOut.s(o["hotText"], max: 40)

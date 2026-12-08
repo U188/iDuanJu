@@ -353,7 +353,7 @@ enum Catalog {
             d = try await p.detail(routed)
         }
         // live lists are cached (and refreshed) by the TVBox engine; their groups depend on what the user unlocked
-        if eff.tvboxLiveUID == nil { details[s.id] = d }
+        if eff.tvboxLiveUID == nil, !d.isLive { details[s.id] = d }
         return d
     }
 

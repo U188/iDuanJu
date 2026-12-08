@@ -1,0 +1,150 @@
+package com.iduanju.jiebudiao.ui.search
+
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.iduanju.jiebudiao.IdjApp
+import com.iduanju.jiebudiao.core.hongguo.HGRankGenre
+import com.iduanju.jiebudiao.core.hongguo.HGRankSub
+import com.iduanju.jiebudiao.core.hongguo.HGSeries
+import com.iduanju.jiebudiao.core.util.SearchResultGrouper
+import com.iduanju.jiebudiao.ui.components.*
+import com.iduanju.jiebudiao.ui.home.HomeFmt
+import com.iduanju.jiebudiao.ui.home.HomePosterCard
+import com.iduanju.jiebudiao.ui.theme.IdjThemeColors
+import coil.compose.AsyncImage
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+
+/** Search state, hot cache and pinyin matcher split out of SearchScreen.kt; no behaviour change. */
+internal object AndroidPinyinMatcher {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    private val transliterator by lazy {
+        // ICU Transliterator 需要 API 29；低版本返回 null，由 tokens() 回落到原文字符串匹配
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@lazy null
+        runCatching { android.icu.text.Transliterator.getInstance("Han-Latin; Latin-ASCII") }.getOrNull()
+    }
+
+    /** ICU Transliterator 需要 API 29；低版本直接返回 null，由 tokens() 回落到原文字符串匹配。 */
+    private fun transliterateLatin(text: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching { transliterator?.transliterate(text) }.getOrNull()
+    }
+
+    private fun tokens(text: String): Pair<String, String> {
+        cache[text]?.let { return it }
+        val latin = transliterateLatin(text)?.lowercase() ?: text.lowercase()
+        val parts = latin.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val res = parts.joinToString("") to parts.mapNotNull { it.firstOrNull() }.joinToString("")
+        if (cache.size > 512) cache.clear()
+        cache[text] = res
+        return res
+    }
+
+    fun matches(name: String, rawId: String, query: String): Boolean {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return true
+        if (name.lowercase().contains(q) || rawId.lowercase().contains(q)) return true
+        val (full, initials) = tokens(name)
+        return initials.contains(q) || full.contains(q)
+    }
+}
+
+internal object HotCache { var hot: List<HGSeries> = emptyList() }
+internal fun clearSearchHotCache() { HotCache.hot = emptyList() }
+
+/** Kept with the page: opening a drama and coming back shows the same query, source, results and scroll position. */
+class SearchState : ViewModel() {
+    val query = mutableStateOf("")
+    val submitted = mutableStateOf("")
+    val source = mutableStateOf("")
+    val items = mutableStateListOf<HGSeries>()
+    val itemSources = mutableStateMapOf<String, String>()
+    val groupSameTitle = mutableStateOf(true)
+    val cursor = mutableStateOf<String?>(null)
+    val hasMore = mutableStateOf(false)
+    val loading = mutableStateOf(false)
+    val err = mutableStateOf<String?>(null)
+    val verify = mutableStateOf<com.iduanju.jiebudiao.core.util.VerificationRequiredException?>(null)
+    val gen = mutableIntStateOf(0)
+    val pageNo = mutableIntStateOf(1)
+    val grid = LazyGridState()
+    var started = false
+}
+
+/**
+ * Unified standalone Search screen:
+ * - Single top Liquid Glass search bar (`[←] [🔍 input ⊗] [搜索]`) — no duplicate bottom dock search bar.
+ * - Multi-source selector strip (`红果` · `黄果` [18+] · `采集站` · `插件`) always visible under the bar when multiple
+ *   sources are enabled, dynamically updating on 18+ / plugin / CMS changes.
+ * - Clean 3-state body: Landing (历史搜索, 搜索发现, 搜索实时排行 as on iOS), Live Suggestions, Results.
+ */

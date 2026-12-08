@@ -20,7 +20,7 @@ data class WatchProgress(
     val episodeTitle: String = "", val episodeGroup: String = "",
 ) {
     val fraction: Float get() = if (duration > 0) (seconds / duration).toFloat().coerceIn(0f, 1f) else 0f
-    val isLive: Boolean get() = seriesId.startsWith("tvl:")
+    val isLive: Boolean get() = seriesId.startsWith("tvl:") || runCatching { com.iduanju.jiebudiao.data.Catalog.isPluginLive(seriesId) }.getOrDefault(false)
     val resumeLabel: String get() = when {
         isLive && episodeTitle.isNotEmpty() -> "直播 · $episodeTitle"
         isLive -> "直播"

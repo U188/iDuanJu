@@ -72,6 +72,11 @@ manga18fx/
 
 分类对象支持可选的 `isHome: true`。当插件需要在最上方明确提供「首页」标签时，在对应分类上声明该字段；宿主不会再额外插入默认的「推荐」标签。未声明时行为与旧版完全一致。
 
+分类对象还可选声明 `children`（子分类数组，同结构）与 `selectable`：
+- 不写 `selectable` 时默认为 `true`，现有插件无需修改。
+- `selectable: false` 表示该节点只用于展开子分类，宿主不会拿它的 `id` 调 `category()`，而是自动选中第一个子分类（记住上次选择时优先恢复）加载列表。
+- 宿主最多展示 3 层分类，更深的层级会被截断；插件可用 `host.has('category.selectable')` 判断宿主是否支持分组，不支持时自行降级为扁平分类。
+
 ### 图文视频混合详情（可选）
 
 视频插件的 `detail()` 可以额外返回 `blocks` 数组（纯只读声明式结构，不提供 DOM 或 WebView 能力）。App 严格按照数组顺序展示其中的文本、图片和视频卡片；旧插件不返回 `blocks` 时，100% 继续使用原来的 `desc / lines` 布局。使用 `blocks` 时，详情顶部不再显示独立的「立即播放」主按钮；视频块只显示封面与播放标识，绝不在详情页自动播放，用户点击后进入 App 现有的全屏播放器。
@@ -314,13 +319,39 @@ AudioChapter = { id, title, durationMs?, isVip? }
 
 本模块单元验证：在 `android/` 执行 `./gradlew :core:test --tests '*PluginAudiobookTest'`。核心契约测试不代表第三方源已完成实际播放验证。
 
+## 6.8 直播插件（`type: "live"`，iOS / Android / 桌面）
+
+直播插件出现在**首页顶栏频道**（与短剧、长视频插件并列，自动建组时归入「直播」），不占底部 Tab，也不进入 TVBox 页。播放复用宿主视频播放器的直播模式：无进度条、无倍速，「线路」按钮切换清晰度，不记录播放进度。
+
+必需能力（安装校验）：`play`。`detail` 为运行时必需（缺失时打开房间将报错）。可选：`home`、`category`、`search`、`danmaku`；仅声明了 `home` 的直播插件会出现在首页频道。
+
+| 函数 | 参数 | 返回 |
+|---|---|---|
+| `home` | `{}` | `{ categories?: [Category], items?: [Room] }`，同视频插件 |
+| `category` | `{ id, page }` | `{ items: [Room], hasMore }` |
+| `search` | `{ keyword, page }` | `{ items: [Room], hasMore }` |
+| `detail` | `{ id }` | `{ title, cover?, author?(主播), desc?, live: true, lines: [{ name: "直播", episodes: [{ id, name: "直播中" }] }], related?: [Room] }` |
+| `play` | `{ id, episodeId, line }` | `{ streams: [{ name: "原画", url, format: "flv"\|"hls", headers? }], expiresAt? }` |
+
+```js
+Room = { id, title, cover, author?, remarks?: "在线 1.2万", orientation: "landscape" }
+```
+
+- 分类层数由插件通过 `children` 自行定义（`home` 返回的 `categories` 可嵌套，每项 `{ id, name, children?, selectable? }`），宿主最多展示 3 层、超过部分截断；`selectable: false` 的节点只展开子分类，宿主自动选中第一个子分类加载房间列表。
+- 房间 `id` 为稳定不透明字符串，不得包含签名或 token；流地址每次 `play` 现取，宿主不缓存、不持久化。
+- `streams` 按清晰度从高到低排列，`name` 即界面显示的清晰度名；地址须为公网 HTTPS（443），FLV 由宿主自动交给 FFmpeg 内核播放。
+- 主播未开播时 `play` 返回 `E_NOT_FOUND`（消息如「主播未开播」）；需要登录才有的清晰度应只在登录后返回，不得绕过平台权限。
+- 打开房间时宿主拉取 `detail` 获取线路与 `related` 频道列表，详情页以频道列表呈现；`related` 用于播放器内上下滑换台（最多 60 条）。
+- 沙箱无 WebSocket，实时聊天弹幕暂不支持；`danmaku` 可选，仅用于可 HTTP 拉取的弹幕。
+- 旧宿主不认识直播桥接时会忽略该插件；需兼容旧版可另发 `type: "video"` 版本。
+
 ## 7. 只支持 idj1 格式
 
 App 只接受本规范（idj1）的插件，不提供 FongMi / 影视TV（CatVod）兼容模式；manifest 里出现 `compat` 且不是 `idj1` 会被拒绝安装。老脚本需要按本规范改写（函数名和返回结构见上文）。苹果 CMS 采集站（`/api.php/provide/vod/`）不需要脚本：App 内置通用适配器，在「我的 → 插件 → 采集站」里填接口地址，或写进订阅列表的 `cms` 数组。
 
 可从插件导入入口选择 TVBox JSON 配置。App 只映射 `sites` 里 `type: 1` 且 `api` 可规范化为公网 HTTPS 的站点到内置苹果 CMS 适配器，并逐个请求分类接口验证；单次最多处理 50 个站点。其它 type、无效/重复地址会跳过。`spider`/JAR、CatVod JavaScript、Python spider、直播规则和解析器不会下载或执行，也不因此获得兼容支持。映射后的 MacCMS API 仍受本应用安全检查及只播放直链 m3u8/mp4 的限制。
 
-订阅列表格式：`{"name": "...", "plugins": [{"id","name","manifest","type","adult","version","description"}], "cms": [{"name","api","adult"}]}`，`manifest` 可以是相对订阅地址的路径。
+订阅列表格式：`{"name": "...", "plugins": [{"id","name","manifest","type","adult","version","description","hash"?}], "cms": [{"name","api","adult"}]}`，`manifest` 可以是相对订阅地址的路径。可选 `hash` 为入口脚本的 `sha256-<base64>`（与 manifest `integrity` 同算法）：宿主在版本相同时凭它识别同版本内容更新（界面显示“内容有更新”），缺失时仅按版本号判断。
 
 ## 8. 写完怎么自测
 

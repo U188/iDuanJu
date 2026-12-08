@@ -25,7 +25,7 @@ struct InstalledPlugin: Codable, Hashable, Identifiable {
     var id: String { manifest.id }
 }
 
-struct PluginCategory: Codable, Hashable { var id: String; var name: String; var isRank: Bool = false; var group: String? = nil; var isHome: Bool? = nil }
+struct PluginCategory: Codable, Hashable { var id: String; var name: String; var isRank: Bool = false; var group: String? = nil; var isHome: Bool? = nil; var children: [PluginCategory] = []; var selectable: Bool = true }
 
 /// `.idjplugin` file = JSON bundle (no zip): `{ "manifest": {...}, "files": { "main.js": "..." } }`.
 struct PluginBundle: Codable { var manifest: PluginManifest; var files: [String: String] }
@@ -55,6 +55,17 @@ struct PluginSubscription: Codable, Hashable, Identifiable {
         var adult: Bool?
         var version: String?
         var description: String?
+        /// `sha256-<base64>` of the entry script, if the subscription lists it.
+        var hash: String? = nil
+
+        /// Update when the listed version is newer, or the same version ships different entry bytes (both hashes known).
+        func isUpdate(of inst: InstalledPlugin) -> Bool {
+            guard let v = version else { return false }
+            let c = PluginManifest.compare(v, inst.manifest.version)
+            if c > 0 { return true }
+            guard c == 0, let h = hash, let ih = inst.fileHashes[inst.manifest.entry] else { return false }
+            return h != ih
+        }
     }
     struct CMSEntry: Codable, Hashable, Identifiable {
         var name: String
@@ -93,7 +104,7 @@ final class PluginStore: ObservableObject {
         }
     }
     nonisolated static func videoSources() -> [DramaSource] {
-        allSnapshot().filter { $0.enabled && [.video, .shortdrama].contains($0.manifest.type) }.map { DramaSource.plugin($0.id) }
+        allSnapshot().filter { $0.enabled && ([.video, .shortdrama].contains($0.manifest.type) || ($0.manifest.type == .live && $0.manifest.capabilities.contains("home"))) }.map { DramaSource.plugin($0.id) }
     }
     nonisolated static func videoPlugins(capability: String? = nil) -> [InstalledPlugin] {
         allSnapshot().filter { rec in
@@ -697,7 +708,8 @@ enum PluginInstaller {
             guard let id = e["id"] as? String, let m = e["manifest"] as? String, let base = URL(string: sub.url),
                   let abs = URL(string: m, relativeTo: base)?.absoluteString else { return nil }
             return .init(id: id, name: e["name"] as? String ?? id, manifest: abs, type: e["type"] as? String, adult: e["adult"] as? Bool,
-                         version: e["version"] as? String, description: e["description"] as? String)
+                         version: e["version"] as? String, description: e["description"] as? String,
+                         hash: (e["hash"] as? String).flatMap { $0.hasPrefix("sha256-") ? $0 : nil })
         }
         let cms = (o["cms"] as? [[String: Any]] ?? []).compactMap { e -> PluginSubscription.CMSEntry? in
             guard let api = e["api"] as? String, URL(string: api)?.host != nil else { return nil }

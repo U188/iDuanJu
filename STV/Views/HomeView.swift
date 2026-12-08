@@ -626,21 +626,24 @@ struct HomeView: View {
         let shorts = all.filter { channelBucket(for: $0) == .shortdrama }.map(\.key)
         let videos = all.filter { channelBucket(for: $0) == .video }.map(\.key)
         let cms = all.filter { channelBucket(for: $0) == .cms }.map(\.key)
+        let lives = all.filter { channelBucket(for: $0) == .live }.map(\.key)
         var created = 0
         if shorts.count >= 2 { _ = gate.createFolder(name: "短剧", icon: "bolt", sourceKeys: shorts); created += 1 }
         if videos.count >= 2 { _ = gate.createFolder(name: "影视", icon: "film", sourceKeys: videos); created += 1 }
         if cms.count >= 2 { _ = gate.createFolder(name: "采集站", icon: "server", sourceKeys: cms); created += 1 }
+        if lives.count >= 2 { _ = gate.createFolder(name: "直播", icon: "dot.radiowaves.left.and.right", sourceKeys: lives); created += 1 }
         refreshSources()
         homeToast = created > 0 ? "已按类型自动生成 \(created) 个顶栏文件夹" : "同类型片源不足 2 个，可长按任意标签手动建组"
     }
 
     private enum HomeChannelBucket: String, CaseIterable {
-        case shortdrama, video, cms, builtin, other
+        case shortdrama, video, live, cms, builtin, other
 
         var label: String {
             switch self {
             case .shortdrama: "短剧插件"
             case .video: "长视频插件"
+            case .live: "直播"
             case .cms: "采集站"
             case .builtin: "内置与功能"
             case .other: "其他片源"
@@ -651,6 +654,7 @@ struct HomeView: View {
             switch self {
             case .shortdrama: "film.stack"
             case .video: "play.rectangle.fill"
+            case .live: "dot.radiowaves.left.and.right"
             case .cms: "server.rack"
             case .builtin: "square.grid.2x2.fill"
             case .other: "puzzlepiece.extension"
@@ -661,6 +665,7 @@ struct HomeView: View {
             switch self {
             case .shortdrama: STVTheme.accent
             case .video: Color(red: 0.35, green: 0.56, blue: 0.96)
+            case .live: Color(red: 0.94, green: 0.33, blue: 0.36)
             case .cms: STVTheme.accentWarm
             case .builtin: STVTheme.ok
             case .other: Color(red: 0.62, green: 0.48, blue: 0.95)
@@ -671,6 +676,7 @@ struct HomeView: View {
             switch self {
             case .shortdrama: STVTheme.accentSoft
             case .video: Color(red: 0.35, green: 0.56, blue: 0.96).opacity(0.14)
+            case .live: Color(red: 0.94, green: 0.33, blue: 0.36).opacity(0.14)
             case .cms: STVTheme.warmSoft
             case .builtin: STVTheme.okSoft
             case .other: Color(red: 0.62, green: 0.48, blue: 0.95).opacity(0.14)
@@ -687,6 +693,7 @@ struct HomeView: View {
                 switch p.manifest.type {
                 case .shortdrama: return .shortdrama
                 case .video: return .video
+                case .live: return .live
                 default: return .other
                 }
             }

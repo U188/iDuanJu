@@ -95,6 +95,7 @@ internal fun buildTvHomeEntries(feed: HomeFeedState): List<TvHomeEntry> {
     feed.topEntries().forEach { entry ->
         when (entry) {
             is HomeTopEntry.Folder -> entry.members.mapNotNull { pageOf(it, feed) }.takeIf { it.isNotEmpty() }?.let { out += TvHomeEntry(entry.token, entry.folder.name, it, isFolder = true) }
+            is HomeTopEntry.Group -> entry.members.mapNotNull { pageOf(it, feed) }.takeIf { it.isNotEmpty() }?.let { out += TvHomeEntry(entry.token, entry.group.label, it, isFolder = true) }
             is HomeTopEntry.Source -> pageOf(entry.page, feed)?.let { out += TvHomeEntry(entry.token, entry.page.label, listOf(it), isFolder = false) }
         }
     }

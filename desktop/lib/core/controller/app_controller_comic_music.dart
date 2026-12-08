@@ -294,6 +294,7 @@ extension AppControllerComicMusicExt on AppController {
   Future<void> searchMusic(String query, {String pluginId = ''}) async {
     final q = query.trim();
     if (core == null || q.isEmpty) return;
+    await _recordMusicSearchHistory(q);
     musicSearchQuery = q;
     searchingMusic = true;
     notifyListeners();
@@ -311,6 +312,21 @@ extension AppControllerComicMusicExt on AppController {
       searchingMusic = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _recordMusicSearchHistory(String q) async {
+    final next = [q, ...settings.musicSearchHistory.where((e) => e != q)].take(20).toList();
+    await updateSettings(settings.copyWith(musicSearchHistory: next));
+  }
+
+  Future<void> removeMusicSearchHistory(String term) async {
+    await updateSettings(
+      settings.copyWith(musicSearchHistory: settings.musicSearchHistory.where((e) => e != term).toList()),
+    );
+  }
+
+  Future<void> clearMusicSearchHistory() async {
+    await updateSettings(settings.copyWith(musicSearchHistory: const []));
   }
 
   Future<void> playMusicTrack(

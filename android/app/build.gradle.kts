@@ -26,8 +26,8 @@ android {
         minSdk = MIN_SDK_VERSION
         targetSdk = 35
         // The parallel audiobook QA app needs a visibly higher version so an install cannot be mistaken for the previous build.
-        versionCode = if (isolatedAudiobook) 121 else 119
-        versionName = "1.0.19-android"
+        versionCode = if (isolatedAudiobook) 122 else 120
+        versionName = "1.0.20-android"
         manifestPlaceholders["appLabel"] = "戒不掉"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Chaquopy requires an explicit ABI list (each one costs about 17 MB): ARM by default, emulators with
@@ -196,6 +196,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

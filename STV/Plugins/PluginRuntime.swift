@@ -129,7 +129,7 @@ final class PluginHostContext: @unchecked Sendable {
             case "host.version": return .success(try out(["app": AppInfo.pluginCompatVersion, "spec": "idj1"]))
             case "host.has":
                 let caps: Set<String> = ["http", "http.direct", "http.cookies", "cookie", "cookieShare", "html", "crypto.hash", "crypto.hmac", "crypto.aes", "crypto.rsa", "codec", "m3u8", "storage", "settings", "url",
-                                         "image.stripes", "image.aes"]
+                                         "image.stripes", "image.aes", "category.selectable"]
                 return .success(try out(caps.contains(str("cap"))))
             case "http.request": return .success(try out(try httpRequest(a)))
             case "http.allowed": return .success(try out(URL(string: str("url")).map(net.allowed) ?? false))

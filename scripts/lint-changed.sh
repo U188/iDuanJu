@@ -72,6 +72,52 @@ if (( ${#KT_FILES[@]} > 0 )); then
     INPUT=$(IFS=,; echo "${KT_FILES[*]}")
     detekt --config android/detekt.yml --build-upon-default-config --input "$INPUT"
   fi
+  # Guard against reintroducing the pre-refactor bug: work launched from a composable's
+  # rememberCoroutineScope() is cancelled on rotation and is not tied to a ViewModel. Direct
+  # network/IO calls inside such a launch block must move to a ViewModelScope instead.
+  # Deliberately narrow: scroll/animation launches and calls to local helpers are not flagged.
+  for f in "${KT_FILES[@]}"; do
+    if ! awk '
+      function brace_delta(s,    n, c, i) {
+        n = 0
+        for (i = 1; i <= length(s); i++) {
+          c = substr(s, i, 1)
+          if (c == "{") n++
+          else if (c == "}") n--
+        }
+        return n
+      }
+      {
+        if ($0 ~ /val[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*rememberCoroutineScope\(\)/) {
+          v = $0
+          sub(/.*val[ \t]+/, "", v)
+          sub(/[ \t]*=.*/, "", v)
+          scopevars[v] = 1
+        }
+        if (!inblock) {
+          for (v in scopevars) {
+            if ($0 ~ ("(^|[^A-Za-z0-9_.])" v "[ \t]*\\.[ \t]*launch[ \t]*\\{")) {
+              inblock = 1
+              depth = brace_delta($0)
+              break
+            }
+          }
+          if (!inblock) next
+        } else {
+          depth += brace_delta($0)
+        }
+        if ($0 ~ /withContext\(Dispatchers\.IO\)|\.(fetch|list|listBoard|search|detail|download|upload|suggestions|login|load)\(|MacCMS\.|openConnection\(|OkHttpClient/) {
+          print FILENAME ":" FNR ":ERROR: rememberCoroutineScope launch performs network/IO work directly; move it to a ViewModelScope: " $0
+          bad = 1
+        }
+        if (inblock && depth <= 0) inblock = 0
+      }
+      END { exit bad }
+    ' "$f"; then
+      echo "[lint-changed] ERROR: composable-scope network launch found in $f" >&2
+      exit 1
+    fi
+  done
 fi
 
 # 4. Rust checks

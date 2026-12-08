@@ -24,7 +24,7 @@ class SourceManageModal extends StatefulWidget {
 }
 
 class _SourceManageModalState extends State<SourceManageModal> {
-  static const List<String> _bucketOrder = ['shortdrama', 'video', 'cms', 'comic', 'other'];
+  static const List<String> _bucketOrder = ['shortdrama', 'video', 'live', 'cms', 'comic', 'other'];
 
   final _searchCtrl = TextEditingController();
   final _folderNameCtrl = TextEditingController();
@@ -80,6 +80,7 @@ class _SourceManageModalState extends State<SourceManageModal> {
     return switch (s.$3) {
       'shortdrama' => 'shortdrama',
       'video' => 'video',
+      'live' => 'live',
       'comic' => 'comic',
       _ => 'other',
     };
@@ -88,6 +89,7 @@ class _SourceManageModalState extends State<SourceManageModal> {
   (String label, IconData icon, Color tint) _bucketMeta(IdjColors c, String key) => switch (key) {
         'shortdrama' => ('短剧插件', Icons.bolt_rounded, c.accent),
         'video' => ('长视频插件', Icons.movie_rounded, c.dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB)),
+        'live' => ('直播', Icons.live_tv_rounded, c.danger),
         'cms' => ('采集站', Icons.dns_rounded, c.accentWarm),
         'comic' => ('漫画插件', Icons.auto_stories_rounded, c.dark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED)),
         _ => ('其他片源', Icons.extension_rounded, c.secondary),
@@ -98,6 +100,7 @@ class _SourceManageModalState extends State<SourceManageModal> {
     return switch (s.$3) {
       'shortdrama' => '短剧',
       'comic' => '漫画',
+      'live' => '直播',
       _ => '影视',
     };
   }

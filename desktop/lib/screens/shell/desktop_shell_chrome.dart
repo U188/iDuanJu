@@ -605,6 +605,7 @@ extension _DesktopShellChromeExt on _DesktopShellState {
     'bolt' => Icons.bolt_rounded,
     'film' => Icons.movie_rounded,
     'server' => Icons.dns_rounded,
+    'live' => Icons.live_tv_rounded,
     'sparkles' => Icons.auto_awesome_rounded,
     _ => Icons.folder_rounded,
   };

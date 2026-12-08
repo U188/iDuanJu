@@ -237,6 +237,8 @@ fn parse_maccms_classes(resp: &Value) -> (Vec<CategoryDef>, HashMap<String, Vec<
                     is_rank: false,
                     group: None,
                     is_home: false,
+                    children: Vec::new(),
+                    selectable: true,
                 });
             }
         }
@@ -776,6 +778,8 @@ pub async fn maccms_home(site: &MacCmsSite) -> Result<HomeResult, String> {
         is_rank: false,
         group: None,
         is_home: true,
+        children: Vec::new(),
+        selectable: true,
     });
     categories.extend(parsed_cats);
 

@@ -47,7 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 
 private const val ASIDE_WIDTH_DP = 240
 private const val VERSION_PREFIX = "v"
-private val KIND_ORDER = listOf("短剧", "长视频", "采集站", "小说", "漫画", "音乐", "听书")
+private val KIND_ORDER = listOf("短剧", "长视频", "直播", "采集站", "小说", "漫画", "音乐", "听书")
 
 private val KIND_ICONS = mapOf("短剧" to TvIcon.Bolt, "长视频" to TvIcon.Movie, "采集站" to TvIcon.Dns, "video" to TvIcon.Movie, "shortdrama" to TvIcon.Bolt, "novel" to TvIcon.File, "comic" to TvIcon.File, "music" to TvIcon.Play)
 
@@ -215,7 +215,8 @@ private fun openSubscriptionPicker(
             val inst = installedIds[entry.id]
             val badge = when {
                 inst == null -> "未安装"
-                entry.version != null && inst.version != entry.version -> "已装 v${inst.version} → v${entry.version}"
+                entry.isUpdate(inst.version, store.installedEntryHash(inst.id)) ->
+                    if (inst.version == entry.version) "已装 v${inst.version} · 内容有更新" else "已装 v${inst.version} → v${entry.version}"
                 else -> "已装 v${inst.version}"
             }
             add(
@@ -279,7 +280,7 @@ private fun SourcesAside(plugins: List<PluginStore.Installed>, updates: Int, sub
 private fun pluginGroups(plugins: List<PluginStore.Installed>): List<Pair<String, List<PluginStore.Installed>>> =
     plugins.groupBy { kindLabel(it) }.entries.sortedBy { (kind, _) -> KIND_ORDER.indexOf(kind).takeIf { it >= 0 } ?: KIND_ORDER.size }.map { it.key to it.value }
 
-private fun kindLabel(p: PluginStore.Installed): String = when (p.type) { "video" -> "长视频"; "shortdrama" -> "短剧"; "comic" -> "漫画"; "novel" -> "小说"; "music" -> "音乐"; "audiobook" -> "听书"; else -> p.type }
+private fun kindLabel(p: PluginStore.Installed): String = when (p.type) { "video" -> "长视频"; "shortdrama" -> "短剧"; "comic" -> "漫画"; "novel" -> "小说"; "music" -> "音乐"; "audiobook" -> "听书"; "live" -> "直播"; else -> p.type }
 
 /** 按类型分组：标题 + 全开 / 全停，组内每行可聚焦，OK 切换且焦点不动。 */
 @Composable

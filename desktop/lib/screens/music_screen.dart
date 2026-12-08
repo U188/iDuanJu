@@ -233,6 +233,8 @@ class _MusicScreenState extends State<MusicScreen> {
         final cols = IdjBreakpoints.gridColumns(box.maxWidth);
         return CustomScrollView(
           slivers: [
+            if (ctrl.settings.musicSearchHistory.isNotEmpty)
+              SliverToBoxAdapter(child: _buildMusicSearchHistory(c, ctrl)),
             // Top Hero Row: Daily Rec + Personal FM + Perforated `今日乐签`
             SliverToBoxAdapter(
               child: Row(
@@ -1130,6 +1132,59 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMusicSearchHistory(IdjColors c, AppController ctrl) {
+    final entries = ctrl.settings.musicSearchHistory;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('搜索历史', style: TextStyle(color: c.text, fontSize: 15, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => ctrl.clearMusicSearchHistory(),
+                child: Text('清空', style: TextStyle(color: c.secondary, fontSize: 12.5)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final term in entries)
+                YMControlSurface(
+                  radius: 999,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  onTap: () {
+                    _searchCtrl.text = term;
+                    setState(() {
+                      _showingSearch = true;
+                      _openedCollectionTitle = null;
+                    });
+                    ctrl.searchMusic(term);
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(term, style: TextStyle(color: c.text, fontSize: 13)),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () => ctrl.removeMusicSearchHistory(term),
+                        child: Icon(Icons.close_rounded, size: 13, color: c.secondary),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

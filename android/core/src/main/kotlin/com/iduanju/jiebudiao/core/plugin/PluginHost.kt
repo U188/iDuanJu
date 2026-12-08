@@ -357,7 +357,7 @@ class PluginHost(
         }
         return when (name) {
             "host.version" -> out(JSONObject().put("app", PluginManifest.APP_VERSION).put("spec", "idj1"))
-            "host.has" -> out(str("cap") in setOf("http", "http.direct", "http.cookies", "cookie", "cookieShare", "html", "crypto.hash", "crypto.hmac", "crypto.aes", "crypto.rsa", "codec", "m3u8", "storage", "settings", "url"))
+            "host.has" -> out(str("cap") in setOf("http", "http.direct", "http.cookies", "cookie", "cookieShare", "html", "crypto.hash", "crypto.hmac", "crypto.aes", "crypto.rsa", "codec", "m3u8", "storage", "settings", "url", "category.selectable"))
             "http.request" -> out(httpRequest(a))
             "http.allowed" -> out(allowed(str("url")))
             "cookie.get" -> out(cookieGet(a))
@@ -509,7 +509,7 @@ class PluginHost(
         while (true) {
             rateLimit()
             val start = System.currentTimeMillis()
-            val (status, hdrs, data) = fixture?.invoke(m, url.toString()) ?: run {
+            val (status, hdrs, rawData) = fixture?.invoke(m, url.toString()) ?: run {
                 val rb = Request.Builder().url(url)
                 headers.forEach { (k, v) -> rb.header(k, v) }
                 if (bd != null || m == "POST" || m == "PUT" || m == "PATCH") rb.method(m, (bd ?: ByteArray(0)).toRequestBody(ctype?.toMediaTypeOrNull())) else rb.method(m, null)
@@ -524,6 +524,20 @@ class PluginHost(
                     log("✕ $m ${url.host}${url.encodedPath} · 超时"); throw PluginException("E_TIMEOUT", "${url.host}：${e.message}")
                 } catch (e: Exception) { log("✕ $m ${url.host}${url.encodedPath} · ${e.message}"); throw PluginException("E_NETWORK", "${url.host}：${e.message}") }
             }
+            // OkHttp only transparent-decompresses when the caller did not set Accept-Encoding itself.
+            // If a plugin set it (e.g. `Accept-Encoding: gzip`), gzipped bytes reach us raw: decompress
+            // for text/json responses, but leave base64 responses untouched for plugins that gunzip manually.
+            val data = if (respType != "base64" && hdrs["content-encoding"]?.contains("gzip", ignoreCase = true) == true &&
+                rawData.size > 2 && rawData[0] == 0x1f.toByte() && rawData[1] == 0x8b.toByte()
+            ) {
+                val decompressed = try {
+                    java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(rawData)).use { readCapped(it, MAX_BODY + 1) }
+                } catch (e: Exception) {
+                    throw PluginException("E_NETWORK", "gzip 解压失败：${e.message}")
+                }
+                if (decompressed.size > MAX_BODY) throw PluginException("E_NETWORK", "响应超过 20MB")
+                decompressed
+            } else rawData
             log("$status $m ${url.host}${url.encodedPath} · ${data.size}B · ${System.currentTimeMillis() - start}ms")
             val loc = hdrs["location"]
             if (follow && status in 300..399 && loc != null && hops < 10) {

@@ -14,16 +14,17 @@ import kotlinx.coroutines.withContext
 
 /** Paragraph reviews for [NovelReviewSheet]; one instance per source+chapter, survives rotation. */
 internal class NovelReviewViewModel : ViewModel() {
+    // internal set: unit tests seed loaded state to verify bind() rebind semantics (no public setter).
     var summary by mutableStateOf<LegadoReview.Summary?>(null)
-        private set
+        internal set
     var selectedPara by mutableStateOf<Int?>(null)
-        private set
+        internal set
     var detail by mutableStateOf<LegadoReview.DetailPage?>(null)
-        private set
+        internal set
     var busy by mutableStateOf(true)
-        private set
+        internal set
     var error by mutableStateOf<String?>(null)
-        private set
+        internal set
     private var started = false
     private var job: Job? = null
     private var gen = 0

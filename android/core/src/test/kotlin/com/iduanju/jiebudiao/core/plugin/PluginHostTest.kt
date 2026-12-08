@@ -17,6 +17,37 @@ class PluginHostTest {
         return PluginHost(m, Files.createTempDirectory("plg").toFile(), secrets = { if (it == "token") "S3CRET" else null })
     }
 
+    @Test fun manifestLiveRequiresOnlyPlay() {
+        fun m(caps: String) = PluginManifest.decode(
+            """{"schema":1,"id":"com.test.live","name":"L","version":"1.0.0","author":{"name":"t"},"type":"live",
+               "adult":false,"minAppVersion":"1.6.50","entry":"main.js","permissions":{"http":["a.example.com"]},
+               "capabilities":$caps}"""
+        )
+        // Install-time compat: a play-only live manifest stays installable (detail is a runtime need).
+        assertEquals(emptyList<String>(), m("""["play"]""").problems())
+        assertTrue(m("""[]""").problems().contains("type=live 必须实现 play"))
+        assertFalse(m("""["play"]""").problems().contains("type=live 必须实现 detail"))
+    }
+
+    @Test fun categoriesNestUpToHostCapOfThreeLevels() {
+        fun cats(json: String) = PluginOut.categories(org.json.JSONArray(json))
+        val tree = cats("""[{"id":"a","name":"A","children":[{"id":"a1","name":"A1","children":[
+            {"id":"a1x","name":"A1X","children":[{"id":"deep","name":"Deep"}]}]}]}]""")
+        assertEquals(1, tree.size)
+        assertEquals("a", tree[0].id)
+        assertEquals("selectable defaults to true for existing plugins", true, tree[0].selectable)
+        assertEquals(listOf("a1"), tree[0].children.map { it.id })
+        // Group-only nodes keep selectable=false so hosts expand instead of requesting their id.
+        assertEquals(false, cats("""[{"id":"g","name":"G","selectable":false,"children":[{"id":"g1","name":"G1"}]}]""")[0].selectable)
+        assertEquals(listOf("a1x"), tree[0].children[0].children.map { it.id })
+        // Host cap: the 4th level is truncated away instead of being honored.
+        assertTrue(tree[0].children[0].children[0].children.isEmpty())
+        // Flat categories keep working unchanged.
+        val flat = cats("""[{"id":"x","name":"X"},{"id":"y","name":"Y"}]""")
+        assertEquals(listOf("x", "y"), flat.map { it.id })
+        assertTrue(flat.all { it.children.isEmpty() })
+    }
+
     @Test fun credentialURLsAndHeaderInjectionAreRejected() {
         val h=host();h.fixture={_,_->Triple(200,emptyMap(),ByteArray(0))}
         assertFalse(h.allowed("https://u:p@www.example.com/"))

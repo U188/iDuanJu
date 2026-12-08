@@ -32,7 +32,8 @@ extension AppControllerSourcesExt on AppController {
     final out = <(String, String, String)>[];
     for (final p in visiblePlugins) {
       if (!p.enabled) continue;
-      if (p.type == 'video' || p.type == 'shortdrama' || p.type == 'comic') {
+      if (p.type == 'live' && !p.hasCap('home')) continue;
+      if (p.type == 'video' || p.type == 'shortdrama' || p.type == 'comic' || p.type == 'live') {
         out.add((p.id, p.name, p.type));
       }
     }
@@ -505,6 +506,10 @@ extension AppControllerSourcesExt on AppController {
         .where((s) => !cmsKeys.contains(s.$1) && s.$3 == 'video')
         .map((s) => s.$1)
         .toList();
+    final lives = all
+        .where((s) => !cmsKeys.contains(s.$1) && s.$3 == 'live')
+        .map((s) => s.$1)
+        .toList();
     final cms = all
         .where((s) => cmsKeys.contains(s.$1))
         .map((s) => s.$1)
@@ -530,6 +535,17 @@ extension AppControllerSourcesExt on AppController {
           icon: 'film',
           sourceKeys: vods,
           lastActiveKey: vods.first,
+        ),
+      );
+    }
+    if (lives.length >= 2) {
+      folders.add(
+        HomeFolderConfig(
+          id: 'f_auto_live',
+          name: '直播',
+          icon: 'live',
+          sourceKeys: lives,
+          lastActiveKey: lives.first,
         ),
       );
     }
@@ -863,7 +879,8 @@ extension AppControllerSourcesExt on AppController {
 
   bool get hasActiveVideo =>
       activeDetail != null || activeLiveChannelTitle != null;
-  bool get isPlayingLive => activeLiveChannelTitle != null;
+  bool get isPlayingLive =>
+      activeLiveChannelTitle != null || activeDetail?.isLive == true;
   double get effectiveVideoRate =>
       AppController.effectiveRateFor(playbackSpeed, isLive: isPlayingLive);
   double get effectiveVideoVolume =>

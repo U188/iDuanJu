@@ -34,6 +34,28 @@ class PluginSubscriptionTest {
         assertTrue(PluginSubscription.apply("""{"plugins":[],"cms":[]}""", "https://example.org/sub.json").plugins.isEmpty())
     }
 
+    @Test fun entryHashUpdateDetection() {
+        fun entry(version: String?, hash: String?) =
+            PluginSubscription.Entry("demo", "Demo", "https://example.org/demo.idjplugin", "video", null, version, null, hash)
+        // Newer listed version always counts as an update, regardless of hashes.
+        assertTrue(entry("1.2.0", null).isUpdate("1.1.0", null))
+        assertTrue(entry("1.2.0", "sha256-b").isUpdate("1.1.0", "sha256-b"))
+        // Same version: only a known, different entry hash counts.
+        assertTrue(entry("1.1.0", "sha256-b").isUpdate("1.1.0", "sha256-a"))
+        assertFalse(entry("1.1.0", "sha256-a").isUpdate("1.1.0", "sha256-a"))
+        assertFalse(entry("1.1.0", null).isUpdate("1.1.0", "sha256-a"))
+        assertFalse(entry("1.1.0", "sha256-b").isUpdate("1.1.0", null))
+        // Older listed version never counts, and a missing version never counts.
+        assertFalse(entry("1.0.0", "sha256-b").isUpdate("1.1.0", "sha256-a"))
+        assertFalse(entry(null, "sha256-b").isUpdate("1.1.0", "sha256-a"))
+        // Remote lists only honor sha256- prefixed hashes.
+        val s = PluginSubscription.apply(
+            """{"name":"S","plugins":[{"id":"demo","manifest":"https://example.org/d.idjplugin","version":"1.0.0","hash":"not-a-hash"}]}""",
+            "https://example.org/sub.json", now = 1,
+        )
+        assertNull(s.plugins.single().hash)
+    }
+
     @Test fun bundleFromManifest() {
         val b = JSONObject(PluginSubscription.bundleFromManifest("""{"schema":"idj1","id":"x","entry":"main.js"}""", "export default {}"))
         assertEquals("export default {}", b.getJSONObject("files").getString("main.js"))

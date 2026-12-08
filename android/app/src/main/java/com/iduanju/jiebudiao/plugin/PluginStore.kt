@@ -3,6 +3,10 @@ package com.iduanju.jiebudiao.plugin
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import com.iduanju.jiebudiao.core.plugin.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -23,6 +27,10 @@ class PluginStore(private val ctx: Context,
         val enabled: Boolean,
         val origin: String,
         val extraDomains: List<String> = emptyList(),
+        /** Manifest capabilities; null for records persisted before this field existed (unknown, not empty). */
+        val capabilities: List<String>? = null,
+        /** `sha256-<base64>` of the entry script at install time; null for records persisted before this field existed. */
+        val entryHash: String? = null,
     ) {
         fun toJSON() = JSONObject()
             .put("id", id)
@@ -34,6 +42,8 @@ class PluginStore(private val ctx: Context,
             .put("origin", origin)
             .apply {
                 if (extraDomains.isNotEmpty()) put("extraDomains", JSONArray(extraDomains))
+                capabilities?.let { put("capabilities", JSONArray(it)) }
+                entryHash?.let { put("entryHash", it) }
             }
         companion object {
             fun of(o: JSONObject): Installed {
@@ -43,6 +53,7 @@ class PluginStore(private val ctx: Context,
                         DomainRule.parse(arr.optString(idx))?.text
                     }.distinct()
                 } else emptyList()
+                val capsArr = o.optJSONArray("capabilities")
                 return Installed(
                     id = o.optString("id"),
                     name = o.optString("name"),
@@ -52,6 +63,10 @@ class PluginStore(private val ctx: Context,
                     enabled = o.optBoolean("enabled", true),
                     origin = o.optString("origin"),
                     extraDomains = extra,
+                    capabilities = capsArr?.let { a ->
+                        (0 until a.length()).mapNotNull { idx -> a.optString(idx).takeIf { it.isNotEmpty() } }
+                    },
+                    entryHash = o.optString("entryHash").takeIf { it.startsWith("sha256-") },
                 )
             }
         }
@@ -66,6 +81,38 @@ class PluginStore(private val ctx: Context,
     private val manifestCache = java.util.concurrent.ConcurrentHashMap<String, PluginManifest>()
     private val capsCache = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
     private val extraDomainsCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val entryHashCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val hashScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Entry-script hash of an installed plugin. Records installed before entryHash existed are
+     * backfilled once on IO at startup (see init); this getter never does file IO on the caller thread.
+     */
+    fun installedEntryHash(id: String): String? {
+        plugins.firstOrNull { it.id == id }?.entryHash?.let { return it }
+        return entryHashCache[id]
+    }
+
+    private fun backfillEntryHashes() {
+        if (plugins.none { it.entryHash == null }) return
+        hashScope.launch {
+            var changed = false
+            for (rec in plugins.toList()) {
+                if (rec.entryHash != null) continue
+                val h = runCatching {
+                    val b = PluginBundle.parse(File(File(root, rec.id), "bundle.idjplugin").readText())
+                    PluginManifest.fileHash(b.source.toByteArray(Charsets.UTF_8))
+                }.getOrNull() ?: continue
+                entryHashCache[rec.id] = h
+                val idx = plugins.indexOfFirst { it.id == rec.id }
+                if (idx >= 0 && plugins[idx].entryHash == null) {
+                    plugins[idx] = plugins[idx].copy(entryHash = h)
+                    changed = true
+                }
+            }
+            if (changed) save()
+        }
+    }
     val logs = HashMap<String, ArrayDeque<String>>()
 
     init {
@@ -74,6 +121,7 @@ class PluginStore(private val ctx: Context,
             extraDomainsCache[it.id] = it.extraDomains
             refreshDanmakuCap(it.id)
         }
+        backfillEntryHashes()
     }
 
     private fun onMainSync(block: () -> Unit) {
@@ -185,6 +233,7 @@ class PluginStore(private val ctx: Context,
             probe.close()
         }
         dir.mkdirs(); File(dir, "bundle.idjplugin").writeText(text)
+        entryHashCache.remove(b.manifest.id)
         synchronized(live) { live.remove(b.manifest.id)?.inst?.close() }
         refreshDanmakuCap(b.manifest.id, b)
         val m = b.manifest
@@ -200,6 +249,8 @@ class PluginStore(private val ctx: Context,
                 enabled = prev?.enabled ?: true,
                 origin = origin,
                 extraDomains = prev?.extraDomains.orEmpty(),
+                capabilities = m.capabilities,
+                entryHash = PluginManifest.fileHash(b.source.toByteArray(Charsets.UTF_8)),
             )
             extraDomainsCache[m.id] = r.extraDomains
             val i = plugins.indexOfFirst { it.id == m.id }
@@ -222,6 +273,7 @@ class PluginStore(private val ctx: Context,
         manifestCache.remove(id)
         capsCache.remove(id)
         extraDomainsCache.remove(id)
+        entryHashCache.remove(id)
         com.iduanju.jiebudiao.ui.components.DomainAuthHost.clearDenials(id)
         File(root, id).deleteRecursively()
         onMainSync {

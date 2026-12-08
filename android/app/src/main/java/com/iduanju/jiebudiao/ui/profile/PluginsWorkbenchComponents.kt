@@ -111,7 +111,7 @@ internal fun SubscriptionDetailContent(
     val filteredEntries = subVisiblePlugins.filter { e ->
         if (selectedType != "all" && bucketKeyFor(e.type ?: "other") != selectedType) return@filter false
         val inst = installedById[e.id]
-        val newer = inst != null && e.version != null && PluginManifest.compare(e.version!!, inst.version) > 0
+        val newer = inst != null && e.isUpdate(inst.version, store.installedEntryHash(inst.id))
         when (selectedState) {
             "missing" -> if (inst != null) return@filter false
             "updatable" -> if (!newer) return@filter false
@@ -121,12 +121,12 @@ internal fun SubscriptionDetailContent(
     }
     val actionableFiltered = filteredEntries.filter { e ->
         val inst = installedById[e.id]
-        inst == null || (e.version != null && PluginManifest.compare(e.version!!, inst.version) > 0)
+        inst == null || e.isUpdate(inst.version, store.installedEntryHash(inst.id))
     }
     val subInstalledCount = subVisiblePlugins.count { installedById.containsKey(it.id) }
     val subUpdatableCount = subVisiblePlugins.count { e ->
         val inst = installedById[e.id]
-        inst != null && e.version != null && PluginManifest.compare(e.version!!, inst.version) > 0
+        inst != null && e.isUpdate(inst.version, store.installedEntryHash(inst.id))
     }
     val subVisibleCms = if (enableCMS) sub.cms.filter { it.adult != true || adult } else emptyList()
 
@@ -205,9 +205,10 @@ internal fun SubscriptionDetailContent(
         } else {
             items(filteredEntries, key = { "sube_${it.id}_${it.manifest}" }) { e ->
                 val inst = installedById[e.id]
-                val newer = inst != null && e.version != null && PluginManifest.compare(e.version!!, inst.version) > 0
+                val newer = inst != null && e.isUpdate(inst.version, store.installedEntryHash(inst.id))
                 val dupCount = subPresenceCount[e.id] ?: 1
                 val verLine = when {
+                    inst != null && newer && inst.version == e.version -> "v${inst.version} · 内容有更新"
                     inst != null && newer -> "v${inst.version} → v${e.version}"
                     e.version != null -> "v${e.version}"
                     else -> null

@@ -18,11 +18,23 @@ object PluginOut {
     fun headers(v: Any?): Map<String, String> { val o = v as? JSONObject ?: return emptyMap(); return o.keys().asSequence().filter { it.lowercase() in allowedHeaders }.associateWith { s(o.opt(it), 500) }.filterValues { value -> value.none { it.code<32 || it.code==127 } } }
     fun categories(v: Any?): List<CMSCategory> {
         val a = v as? JSONArray ?: return emptyList()
-        return (0 until minOf(a.length(), 60)).mapNotNull { i -> val c = a.optJSONObject(i) ?: return@mapNotNull null
-            val id = s(c.opt("id")); val name = s(c.opt("name"), 40)
-            val group = s(c.opt("group"), 30).ifEmpty { null }
-            if (id.isEmpty() || name.isEmpty() || ContentFilter.isBlocked(listOf(name, id))) null
-            else CMSCategory(id, name, isRank = c.optBoolean("isRank", false), group = group, isHome = c.optBoolean("isHome", false)) }
+        var nodes = 0
+        fun parse(rows: JSONArray, depth: Int): List<CMSCategory> {
+            if (depth > CMSCategory.MAX_CATEGORY_DEPTH) return emptyList()
+            return (0 until minOf(rows.length(), 60)).mapNotNull { i ->
+                if (++nodes > 500) return@mapNotNull null
+                val c = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = s(c.opt("id")); val name = s(c.opt("name"), 40)
+                val group = s(c.opt("group"), 30).ifEmpty { null }
+                if (id.isEmpty() || name.isEmpty() || ContentFilter.isBlocked(listOf(name, id))) return@mapNotNull null
+                val children = if (depth < CMSCategory.MAX_CATEGORY_DEPTH) {
+                    (c.opt("children") as? JSONArray)?.let { parse(it, depth + 1) }.orEmpty()
+                } else emptyList()
+                CMSCategory(id, name, isRank = c.optBoolean("isRank", false), group = group, isHome = c.optBoolean("isHome", false), children = children,
+                    selectable = c.optBoolean("selectable", true))
+            }
+        }
+        return parse(a, 1)
     }
     fun objs(v: Any?, max: Int): List<JSONObject> { val a = v as? JSONArray ?: return emptyList(); return (0 until minOf(a.length(), max)).mapNotNull { a.optJSONObject(it) } }
 }
@@ -252,6 +264,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         }
         val actorNames = if (cast.isNotEmpty()) cast.map { it.name } else PluginOut.strings(o.opt("actors"))
         val epLabel = PluginOut.s(o.opt("episodeLabel"), 40)
+        val isLiveRoom = m.type == PluginType.live || o.optBoolean("live", false)
         return HGSeriesDetail(
             seriesId = seriesSid,
             title = title,
@@ -262,11 +275,11 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             onlineTime = o.optLong("onlineTime", 0L),
             totalEps = maxOf(o.optInt("totalEps", 0), eps.size),
             episodes = eps,
-            relatedSeries = seasons,
+            relatedSeries = if (isLiveRoom && seasons.isEmpty()) PluginOut.objs(o.opt("related"), 60).mapNotNull(::series).distinctBy { it.seriesId } else seasons,
             cast = cast,
             tags = tags,
             favoriteCount = o.optLong("favoriteCount", 0L),
-            episodeLabel = epLabel.ifEmpty {
+            episodeLabel = if (isLiveRoom) "直播" else epLabel.ifEmpty {
                 when {
                     eps.size > 1 -> "共${eps.size}集"
                     m.type == PluginType.shortdrama -> if (eps.isNotEmpty()) "共${eps.size}集" else "短剧"
@@ -290,6 +303,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             nestedItems = if (PluginOut.s(o.opt("mode"), 20).equals("list", ignoreCase = true)) {
                 PluginOut.objs(o.opt("items"), 120).mapNotNull(::series).distinctBy { it.seriesId }
             } else emptyList(),
+            isLive = isLiveRoom,
         )
     }
 

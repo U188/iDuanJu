@@ -18,7 +18,15 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-data class CMSCategory(val id: String, val name: String, val isRank: Boolean = false, val group: String? = null, val isHome: Boolean = false)
+data class CMSCategory(
+    val id: String, val name: String, val isRank: Boolean = false, val group: String? = null, val isHome: Boolean = false,
+    /** Plugin-declared subcategories; hosts honor at most [MAX_CATEGORY_DEPTH] levels. */
+    val children: List<CMSCategory> = emptyList(),
+    /** False = group-only node: the host expands children instead of calling `category()` with this id. */
+    val selectable: Boolean = true,
+) {
+    companion object { const val MAX_CATEGORY_DEPTH = 3 }
+}
 
 /** 苹果 CMS (maccms v10) 采集接口 site (iOS CMSSite). */
 data class CMSSite(

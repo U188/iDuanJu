@@ -218,12 +218,20 @@ class CategoryDef {
   final String? group;
   final bool isHome;
 
+  /// Plugin-declared subcategories (hosts honor at most 3 levels).
+  final List<CategoryDef> children;
+
+  /// false = grouping node only: expand children instead of requesting this id.
+  final bool selectable;
+
   const CategoryDef({
     required this.id,
     required this.name,
     this.isRank = false,
     this.group,
     this.isHome = false,
+    this.children = const [],
+    this.selectable = true,
   });
 
   String? get resolvedGroup {
@@ -240,12 +248,19 @@ class CategoryDef {
     return dot >= 0 ? name.substring(dot + 1) : name;
   }
 
-  factory CategoryDef.fromJson(Map<String, dynamic> j) => CategoryDef(
+  factory CategoryDef.fromJson(Map<String, dynamic> j, {int depth = 1}) => CategoryDef(
         id: (j['id'] ?? '').toString(),
         name: (j['name'] ?? '').toString(),
         isRank: j['isRank'] == true,
         group: j['group']?.toString(),
         isHome: j['isHome'] == true,
+        selectable: j['selectable'] != false,
+        children: depth >= 3
+            ? const []
+            : ((j['children'] as List?) ?? const [])
+                .whereType<Map>()
+                .map((e) => CategoryDef.fromJson(Map<String, dynamic>.from(e), depth: depth + 1))
+                .toList(),
       );
 }
 
@@ -581,6 +596,8 @@ class MediaDetail {
   final List<ComicChapter> chapters;
   final List<DetailBlock> blocks;
   final List<MediaItem> nestedItems;
+  /// Live room (`type: "live"` plugin or `live: true`): no timeline, no progress, fixed 1x rate.
+  final bool isLive;
 
   const MediaDetail({
     required this.id,
@@ -603,6 +620,7 @@ class MediaDetail {
     required this.chapters,
     this.blocks = const [],
     this.nestedItems = const [],
+    this.isLive = false,
   });
 
   String get sid => '$pluginId:$id';
@@ -640,6 +658,7 @@ class MediaDetail {
         nestedItems: ((j['nestedItems'] as List?) ?? const [])
             .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
+        isLive: j['isLive'] == true || j['live'] == true,
       );
 }
 
@@ -1237,6 +1256,7 @@ class AppSettings {
   final List<HomeFolderConfig> homeFolders;
   final Map<String, String> homeAliases;
   final List<String> pinnedSearchSources;
+  final List<String> musicSearchHistory;
   final String musicResumePolicy;
   final Map<String, dynamic>? webdav;
 
@@ -1267,6 +1287,7 @@ class AppSettings {
     this.homeFolders = const [],
     this.homeAliases = const {},
     this.pinnedSearchSources = const [],
+    this.musicSearchHistory = const [],
     this.musicResumePolicy = 'smart',
     this.webdav,
   });
@@ -1298,6 +1319,7 @@ class AppSettings {
     List<HomeFolderConfig>? homeFolders,
     Map<String, String>? homeAliases,
     List<String>? pinnedSearchSources,
+    List<String>? musicSearchHistory,
     String? musicResumePolicy,
     Map<String, dynamic>? webdav,
   }) =>
@@ -1328,6 +1350,7 @@ class AppSettings {
         homeFolders: homeFolders ?? this.homeFolders,
         homeAliases: homeAliases ?? this.homeAliases,
         pinnedSearchSources: pinnedSearchSources ?? this.pinnedSearchSources,
+        musicSearchHistory: musicSearchHistory ?? this.musicSearchHistory,
         musicResumePolicy: musicResumePolicy ?? this.musicResumePolicy,
         webdav: webdav ?? this.webdav,
       );
@@ -1359,6 +1382,7 @@ class AppSettings {
         'homeFolders': homeFolders.map((e) => e.toJson()).toList(),
         'homeAliases': homeAliases,
         'pinnedSearchSources': pinnedSearchSources,
+        'musicSearchHistory': musicSearchHistory,
         'musicResumePolicy': musicResumePolicy,
         'webdav': webdav,
       };
@@ -1408,6 +1432,12 @@ class AppSettings {
               )
             : const {},
         pinnedSearchSources: ((j['pinnedSearchSources'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        musicSearchHistory: ((j['musicSearchHistory'] as List?) ?? const [])
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toSet()
+            .take(20)
+            .toList(),
         musicResumePolicy: (j['musicResumePolicy'] ?? 'smart').toString(),
         webdav: j['webdav'] is Map ? Map<String, dynamic>.from(j['webdav'] as Map) : null,
       );

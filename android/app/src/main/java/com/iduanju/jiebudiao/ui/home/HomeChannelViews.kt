@@ -1,5 +1,6 @@
 package com.iduanju.jiebudiao.ui.home
 
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.contentDescription
@@ -138,6 +139,7 @@ object HomeJump { var label by androidx.compose.runtime.mutableStateOf<String?>(
 private enum class HomeChannelBucket(val label: String) {
     SHORTDRAMA("短剧插件"),
     VIDEO("长视频插件"),
+    LIVE("直播"),
     CMS("采集站"),
     BUILTIN("内置与功能"),
     OTHER("其他片源"),
@@ -147,6 +149,7 @@ private fun homeBucketOf(item: HomePageRef): HomeChannelBucket = when (item.kind
     HomePageKind.PLUGIN -> when ((item.target as? PluginStore.Installed)?.type) {
         "shortdrama" -> HomeChannelBucket.SHORTDRAMA
         "video" -> HomeChannelBucket.VIDEO
+        "live" -> HomeChannelBucket.LIVE
         else -> HomeChannelBucket.OTHER
     }
     HomePageKind.BUILTIN, HomePageKind.FEATURE -> HomeChannelBucket.BUILTIN
@@ -155,6 +158,7 @@ private fun homeBucketOf(item: HomePageRef): HomeChannelBucket = when (item.kind
 private fun homeBucketIcon(b: HomeChannelBucket): ImageVector = when (b) {
     HomeChannelBucket.SHORTDRAMA -> Icons.Outlined.Bolt
     HomeChannelBucket.VIDEO -> Icons.Outlined.Movie
+    HomeChannelBucket.LIVE -> Icons.Outlined.LiveTv
     HomeChannelBucket.CMS -> Icons.Outlined.Dns
     HomeChannelBucket.BUILTIN -> Icons.Outlined.Widgets
     HomeChannelBucket.OTHER -> Icons.Outlined.Extension
@@ -163,6 +167,7 @@ private fun homeBucketIcon(b: HomeChannelBucket): ImageVector = when (b) {
 private fun homeBucketTint(c: com.iduanju.jiebudiao.ui.theme.IdjColors, b: HomeChannelBucket): Color = when (b) {
     HomeChannelBucket.SHORTDRAMA -> c.accent
     HomeChannelBucket.VIDEO -> if (c.dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    HomeChannelBucket.LIVE -> c.danger
     HomeChannelBucket.CMS -> c.accentWarm
     HomeChannelBucket.BUILTIN -> c.ok
     HomeChannelBucket.OTHER -> if (c.dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
@@ -879,6 +884,7 @@ internal fun ChannelBar(
     activeKey: String,
     onSelectSource: (HomePageRef) -> Unit,
     onSelectFolder: (com.iduanju.jiebudiao.data.HomeFolder, List<HomePageRef>) -> Unit,
+    onSelectGroup: (HomeTopEntry.Group) -> Unit = {},
     onEditFolder: (com.iduanju.jiebudiao.data.HomeFolder) -> Unit,
     onNewFolderWithSource: (String) -> Unit,
     onRenameSource: (HomePageRef) -> Unit,
@@ -896,6 +902,7 @@ internal fun ChannelBar(
             when (e) {
                 is HomeTopEntry.Source -> e.page.key == activeKey
                 is HomeTopEntry.Folder -> (!e.folder.locked || e.folder.id in settings.unlockedFolderIds) && e.members.any { it.key == activeKey }
+                is HomeTopEntry.Group -> e.members.any { it.key == activeKey }
             }
         }.coerceAtLeast(0)
     }
@@ -1107,10 +1114,59 @@ internal fun ChannelBar(
                             )
                         }
                     }
+
+                is HomeTopEntry.Group -> {
+                    ChannelTab(
+                        label = entry.group.label,
+                        on = on,
+                        leadingIcon = folderIconVector(entry.group.icon, false),
+                        badgeText = "${entry.members.size}",
+                        onClick = { onSelectGroup(entry) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuToken = entry.token
+                        },
+                    )
+                    DropdownMenu(
+                        expanded = menuToken == entry.token,
+                        onDismissRequest = { menuToken = null },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("仅搜此大类") },
+                            leadingIcon = { Icon(Icons.Filled.Search, null, tint = c.accent, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuToken = null; onSearchFolder(entry.token) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("置顶此大类") },
+                            leadingIcon = { Icon(Icons.Outlined.PushPin, null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuToken = null
+                                entries.forEach { e ->
+                                    if (e is HomeTopEntry.Group && e.group == entry.group) {
+                                        settings.setHomeHiddenBatch(e.members.map { it.key }, false)
+                                    }
+                                }
+                                settings.pinTopBarToken(entry.token, visibleTokens)
+                                onToast("已置顶「${entry.group.label}」")
+                            },
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("整组停用片源", color = c.danger) },
+                            leadingIcon = { Icon(Icons.Outlined.PauseCircle, null, tint = c.danger, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuToken = null
+                                val pIds = entry.members.mapNotNull { (it.target as? PluginStore.Installed)?.id }
+                                if (pIds.isNotEmpty()) app.plugins.setEnabledBatch(pIds.toSet(), false)
+                                onToast("已整组停用「${entry.group.label}」片源")
+                            },
+                        )
+                    }
                 }
             }
         }
     }
+}
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1124,6 +1180,8 @@ internal fun FolderMemberStrip(
     onManageFolder: () -> Unit,
     onRenameSource: (HomePageRef) -> Unit,
     onToast: (String) -> Unit,
+    /** False for built-in type big-categories: members cannot be moved out or managed as a folder. */
+    manageable: Boolean = true,
 ) {
     val c = IdjThemeColors
     val app = IdjApp.instance
@@ -1156,14 +1214,16 @@ internal fun FolderMemberStrip(
                     Text(m.label, color = if (on) c.accent else c.secondary, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
                 }
                 DropdownMenu(expanded = memberMenuKey == m.key, onDismissRequest = { memberMenuKey = null }) {
-                    DropdownMenuItem(
-                        text = { Text("移出文件夹到顶栏") },
-                        onClick = {
-                            memberMenuKey = null
-                            settings.removeSourceFromFolder(m.key)
-                            onToast("已将「${m.label}」移出「${folder.name}」")
-                        },
-                    )
+                    if (manageable) {
+                        DropdownMenuItem(
+                            text = { Text("移出文件夹到顶栏") },
+                            onClick = {
+                                memberMenuKey = null
+                                settings.removeSourceFromFolder(m.key)
+                                onToast("已将「${m.label}」移出「${folder.name}」")
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("修改显示别名") },
                         onClick = { memberMenuKey = null; onRenameSource(m) },
@@ -1183,7 +1243,7 @@ internal fun FolderMemberStrip(
                 }
             }
         }
-        item(key = "manage_folder_btn") {
+        if (manageable) item(key = "manage_folder_btn") {
             Box(
                 Modifier.clip(CircleShape).background(c.card).border(0.8.dp, c.cardBorder, CircleShape)
                     .clickable(onClick = onManageFolder).padding(horizontal = 10.dp, vertical = 5.dp),

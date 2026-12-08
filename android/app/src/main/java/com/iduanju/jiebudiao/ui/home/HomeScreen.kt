@@ -50,6 +50,8 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FilterAltOff
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
@@ -246,6 +248,8 @@ internal fun folderIconVector(icon: String, locked: Boolean): ImageVector = when
     icon == "bolt" -> Icons.Outlined.Bolt
     icon == "film" -> Icons.Outlined.Movie
     icon == "server" -> Icons.Outlined.Dns
+    icon == "live" -> Icons.Outlined.LiveTv
+    icon == "comic" -> Icons.Outlined.MenuBook
     else -> Icons.Outlined.Folder
 }
 
@@ -312,11 +316,20 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
     LaunchedEffect(current.key) {
         val f = settings.homeFolders.firstOrNull { current.key in it.sourceKeys }
         if (f != null) settings.setFolderLastActive(f.id, current.key)
+        topEntries.filterIsInstance<HomeTopEntry.Group>().firstOrNull { e -> e.members.any { it.key == current.key } }
+            ?.let { HomeTypeGroupLastActive.map[it.group.type] = current.key }
     }
     val activeFolderEntry by remember {
         derivedStateOf {
             topEntries.filterIsInstance<HomeTopEntry.Folder>().firstOrNull { e ->
                 (!e.folder.locked || e.folder.id in settings.unlockedFolderIds) && e.members.any { it.key == current.key }
+            }
+        }
+    }
+    val activeGroupEntry by remember {
+        derivedStateOf {
+            topEntries.filterIsInstance<HomeTopEntry.Group>().firstOrNull { e ->
+                e.members.any { it.key == current.key }
             }
         }
     }
@@ -384,6 +397,17 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                         }
                     }
                 }
+                val selectGroupAction: (HomeTopEntry.Group) -> Unit = { g ->
+                    if (g.members.none { it.key == current.key }) {
+                        val last = HomeTypeGroupLastActive.map[g.group.type]
+                        val target = g.members.firstOrNull { it.key == last } ?: g.members.firstOrNull()
+                        if (target != null) {
+                            HomeTypeGroupLastActive.map[g.group.type] = target.key
+                            val idx = pages.indexOfFirst { it.key == target.key }
+                            if (idx >= 0) jumpToPage(idx)
+                        }
+                    }
+                }
                 if (metrics.useRail) {
                     Row(
                         Modifier.fillMaxWidth().padding(end = metrics.pagePadding),
@@ -398,6 +422,7 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                                     if (idx >= 0) jumpToPage(idx)
                                 },
                                 onSelectFolder = selectFolderAction,
+                                onSelectGroup = selectGroupAction,
                                 onEditFolder = { editingFolder = it },
                                 onNewFolderWithSource = { seedKey -> createFolderSeedKey = seedKey; showCreateFolder = true },
                                 onRenameSource = { renamingPage = it },
@@ -434,6 +459,23 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                             onToast = { homeToast = it },
                         )
                     }
+                    activeGroupEntry?.let { ge ->
+                        FolderMemberStrip(
+                            folder = com.iduanju.jiebudiao.data.HomeFolder(id = "type:" + ge.group.type, name = ge.group.label, icon = ge.group.icon, sourceKeys = ge.members.map { it.key }),
+                            members = ge.members,
+                            activeKey = current.key,
+                            horizontalPadding = metrics.pagePadding,
+                            onSelectMember = { m ->
+                                HomeTypeGroupLastActive.map[ge.group.type] = m.key
+                                val idx = pages.indexOfFirst { it.key == m.key }
+                                if (idx >= 0) jumpToPage(idx)
+                            },
+                            onManageFolder = {},
+                            onRenameSource = { renamingPage = it },
+                            onToast = { homeToast = it },
+                            manageable = false,
+                        )
+                    }
                 } else {
                     Row(
                         Modifier.padding(horizontal = metrics.pagePadding).fillMaxWidth(),
@@ -452,6 +494,7 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                                 .testTag("home.search")
                                 .pressClick(0.98f, label = "搜索") {
                                     activeFolderEntry?.let { SearchFolderJump.folderId = it.folder.id }
+                                        ?: activeGroupEntry?.let { SearchFolderJump.folderId = it.token }
                                     onSearch()
                                 }
                                 .padding(horizontal = 14.dp),
@@ -460,7 +503,9 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                             Icon(Icons.Filled.Search, null, tint = c.secondary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                activeFolderEntry?.let { "在「${it.folder.name}」${it.members.size} 个片源中搜索" } ?: "搜索你想看的作品",
+                                activeFolderEntry?.let { "在「${it.folder.name}」${it.members.size} 个片源中搜索" }
+                                    ?: activeGroupEntry?.let { "在「${it.group.label}」${it.members.size} 个片源中搜索" }
+                                    ?: "搜索你想看的作品",
                                 color = c.secondary,
                                 fontSize = 14.5.sp,
                                 maxLines = 1,
@@ -490,6 +535,7 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                             if (idx >= 0) jumpToPage(idx)
                         },
                         onSelectFolder = selectFolderAction,
+                        onSelectGroup = selectGroupAction,
                         onEditFolder = { editingFolder = it },
                         onNewFolderWithSource = { seedKey -> createFolderSeedKey = seedKey; showCreateFolder = true },
                         onRenameSource = { renamingPage = it },
@@ -510,6 +556,23 @@ fun HomeScreen(onOpenDetail: (String) -> Unit, onSearch: () -> Unit = {}, onPlay
                             onManageFolder = { editingFolder = fe.folder },
                             onRenameSource = { renamingPage = it },
                             onToast = { homeToast = it },
+                        )
+                    }
+                    activeGroupEntry?.let { ge ->
+                        FolderMemberStrip(
+                            folder = com.iduanju.jiebudiao.data.HomeFolder(id = "type:" + ge.group.type, name = ge.group.label, icon = ge.group.icon, sourceKeys = ge.members.map { it.key }),
+                            members = ge.members,
+                            activeKey = current.key,
+                            horizontalPadding = metrics.pagePadding,
+                            onSelectMember = { m ->
+                                HomeTypeGroupLastActive.map[ge.group.type] = m.key
+                                val idx = pages.indexOfFirst { it.key == m.key }
+                                if (idx >= 0) jumpToPage(idx)
+                            },
+                            onManageFolder = {},
+                            onRenameSource = { renamingPage = it },
+                            onToast = { homeToast = it },
+                            manageable = false,
                         )
                     }
                 }

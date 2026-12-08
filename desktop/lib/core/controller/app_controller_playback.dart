@@ -63,7 +63,7 @@ extension AppControllerPlaybackExt on AppController {
 
   List<(String, String, String)> switchableSourcesFor(String currentPluginId) {
     return allVideoSources
-        .where((s) => s.$3 != 'comic' && s.$1 != currentPluginId)
+        .where((s) => s.$3 != 'comic' && s.$3 != 'live' && s.$1 != currentPluginId)
         .take(12)
         .toList();
   }
@@ -897,7 +897,7 @@ extension AppControllerPlaybackExt on AppController {
     bool forceCloudReport = false,
   }) async {
     final detail = activeDetail;
-    if (core == null || detail == null || detail.pluginId == 'local') {
+    if (core == null || detail == null || detail.pluginId == 'local' || detail.isLive) {
       return;
     }
     final lineIdx = activeLineIndex;

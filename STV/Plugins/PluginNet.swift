@@ -340,7 +340,8 @@ final class PluginNet: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func allowed(_ url: URL) -> Bool { (try? check(url, allowPrompt: false)) != nil }
 
     static let forbiddenHeaders: Set<String> = ["cookie", "cookie2", "host", "proxy-authorization", "connection",
-                                                "content-length", "transfer-encoding", "te", "upgrade", "proxy-connection", "keep-alive"]
+                                                "content-length", "transfer-encoding", "te", "upgrade", "proxy-connection", "keep-alive",
+                                                "accept-encoding"]
 
     /// Synchronous on purpose: runs on the plugin's own thread while the script waits.
     func perform(_ req0: URLRequest, follow: Bool = true, timeout: TimeInterval = 20, direct: Bool = false, extraCookies: [String: String] = [:]) throws -> Response {

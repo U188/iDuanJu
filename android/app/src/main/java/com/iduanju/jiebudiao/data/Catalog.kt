@@ -65,7 +65,12 @@ object Catalog {
     fun isCMS(sid: String) = sid.startsWith("cms:")
     fun isTVBox(sid: String) = TVBoxId.isVod(sid)
     /** A live channel list: no timeline, no progress, never cached. */
-    fun isLive(sid: String) = TVBoxId.isLive(sid)
+    fun isLive(sid: String) = TVBoxId.isLive(sid) || isPluginLive(sid)
+    /** A `type: "live"` plugin room: same no-timeline / no-cache rules as TVBox live. */
+    fun isPluginLive(sid: String): Boolean {
+        val pid = PluginVideo.pluginId(sid) ?: return false
+        return IdjApp.instance.plugins.plugins.firstOrNull { it.id == pid }?.type == "live"
+    }
     fun isHongguo(sid: String) = !isDirectVideo(sid) && !TVBoxId.isTVBox(sid) && !isCMS(sid) && !PluginVideo.isPlugin(sid) &&
         !com.iduanju.jiebudiao.core.huangguo.HuangguoClient.isHuangguo(sid) && !TGVideo.isTG(sid)
 

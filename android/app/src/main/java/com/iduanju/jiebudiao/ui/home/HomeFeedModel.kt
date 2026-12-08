@@ -24,6 +24,62 @@ internal data class HomePageRef(
     val canHideFromHome: Boolean get() = key != "empty-plugins"
 }
 
+/**
+ * Plugin types that collapse into ONE top-bar entry (the big category); each plugin inside
+ * becomes a subcategory switched from the second row, keeping the top bar short no matter
+ * how many plugins of that type are installed. Other types (e.g. video, CMS sites) stay flat.
+ */
+internal enum class HomeTypeGroup(val type: String, val label: String, val icon: String) {
+    SHORTDRAMA("shortdrama", "短剧", "bolt"),
+    LIVE("live", "直播", "live"),
+    COMIC("comic", "漫画", "comic");
+
+    companion object {
+        fun ofType(type: String?): HomeTypeGroup? = entries.firstOrNull { it.type == type }
+        fun ofPage(page: HomePageRef): HomeTypeGroup? =
+            ofType((page.target as? PluginStore.Installed)?.type)
+    }
+}
+
+/** Last plugin picked inside each type group, so tapping the big category restores it. */
+internal object HomeTypeGroupLastActive {
+    val map = mutableStateMapOf<String, String>()
+}
+
+/** Pure grouping: pages of one collapsible type become a single big category (>= 2 visible members). */
+internal fun buildTypeGroups(
+    pages: List<HomePageRef>,
+    excludedKeys: Set<String>,
+): Map<HomeTypeGroup, List<HomePageRef>> {
+    val byGroup = LinkedHashMap<HomeTypeGroup, MutableList<HomePageRef>>()
+    for (p in pages) {
+        if (p.key in excludedKeys) continue
+        val g = HomeTypeGroup.ofPage(p) ?: continue
+        byGroup.getOrPut(g) { mutableListOf() }.add(p)
+    }
+    return byGroup.filterValues { it.size >= 2 }
+}
+
+/**
+ * Order top-bar tokens by the persisted home order. A type-group token ranks by its own
+ * persisted position if pinned/ordered before, else by its earliest member's position,
+ * else after all known tokens (stable in raw order).
+ */
+internal fun orderTopTokens(
+    tokens: List<String>,
+    homeOrder: List<String>,
+    groupMembers: Map<String, List<String>>,
+): List<String> {
+    val rank = HashMap<String, Int>(homeOrder.size)
+    homeOrder.forEachIndexed { idx, k -> rank.putIfAbsent(k, idx) }
+    fun tokenRank(tok: String): Int {
+        rank[tok]?.let { return it }
+        val members = groupMembers[tok].orEmpty()
+        return members.mapNotNull { rank[it] }.minOrNull() ?: Int.MAX_VALUE
+    }
+    return tokens.withIndex().sortedWith(compareBy({ tokenRank(it.value) }, { it.index })).map { it.value }
+}
+
 internal sealed interface HomeTopEntry {
     val token: String
     data class Source(val page: HomePageRef) : HomeTopEntry {
@@ -31,6 +87,10 @@ internal sealed interface HomeTopEntry {
     }
     data class Folder(val folder: com.iduanju.jiebudiao.data.HomeFolder, val members: List<HomePageRef>) : HomeTopEntry {
         override val token: String get() = "folder:" + folder.id
+    }
+    /** Built-in big category for one plugin type; members are switched from the second row. Not persisted. */
+    data class Group(val group: HomeTypeGroup, val members: List<HomePageRef>) : HomeTopEntry {
+        override val token: String get() = "type:" + group.type
     }
 }
 
@@ -50,6 +110,17 @@ internal fun homeTopBarEntries(allManageable: List<HomePageRef> = allManageableH
         }
     }
 
+    // Built-in type big-categories (短剧 / 直播 / 漫画): collapse unclaimed, visible plugins
+    // of one collapsible type into a single top-bar entry instead of one tab per plugin.
+    val folderClaimed = claimed.toSet()
+    val visibleUnclaimed = allManageable.filter { it.key !in folderClaimed && !settings.isHiddenOnHome(it.key) }
+    val typeGroups = buildTypeGroups(visibleUnclaimed, emptySet())
+    val groupByMemberKey = HashMap<String, HomeTypeGroup>()
+    for ((g, members) in typeGroups) {
+        members.forEach { groupByMemberKey[it.key] = g }
+        claimed.addAll(members.map { it.key })
+    }
+
     val rawTokens = ArrayList<String>()
     val seen = HashSet<String>()
     for (f in settings.homeFolders) {
@@ -59,17 +130,27 @@ internal fun homeTopBarEntries(allManageable: List<HomePageRef> = allManageableH
         }
     }
     for (p in allManageable) {
-        if (p.key !in claimed && !settings.isHiddenOnHome(p.key)) {
+        if (p.key in folderClaimed) continue
+        val g = groupByMemberKey[p.key]
+        if (g != null) {
+            val tok = "type:${g.type}"
+            if (seen.add(tok)) rawTokens += tok
+        } else if (!settings.isHiddenOnHome(p.key)) {
             if (seen.add(p.key)) rawTokens += p.key
         }
     }
 
-    val ordered = settings.orderedKeys(rawTokens)
+    val groupMembersByToken = typeGroups.mapKeys { "type:${it.key.type}" }.mapValues { (_, ms) -> ms.map { it.key } }
+    val ordered = orderTopTokens(rawTokens, settings.homeOrder, groupMembersByToken)
     val out = ArrayList<HomeTopEntry>(ordered.size)
     for (tok in ordered) {
         if (tok.startsWith("folder:")) {
             val fid = tok.removePrefix("folder:")
             validFolders[fid]?.let { (f, m) -> out += HomeTopEntry.Folder(f, m) }
+        } else if (tok.startsWith("type:")) {
+            val g = HomeTypeGroup.ofType(tok.removePrefix("type:"))
+            val ms = g?.let { typeGroups[it] }
+            if (g != null && !ms.isNullOrEmpty()) out += HomeTopEntry.Group(g, ms)
         } else {
             byKey[tok]?.let { out += HomeTopEntry.Source(it) }
         }
@@ -86,7 +167,10 @@ internal fun allManageableHomePages(): List<HomePageRef> {
     val adult = app.cms.adultUnlocked
     fun built(s: HomeSource, kind: HomePageKind = HomePageKind.FEATURE) = HomePageRef(s.name, s.label, s, kind)
     val dynamicSources = buildList {
-        app.plugins.visible(adult).filter { it.type == "video" || it.type == "shortdrama" }
+        app.plugins.visible(adult).filter {
+            it.type == "video" || it.type == "shortdrama" ||
+                (it.type == "live" && (it.capabilities == null || "home" in it.capabilities.orEmpty()))
+        }
             .forEach { add(HomePageRef("plugin:" + it.id, it.name, it, HomePageKind.PLUGIN)) }
         if (app.settings.enableCMS) {
             app.cms.visibleSites.filterNot { it.origin.equals("TVBox", ignoreCase = true) || it.origin.startsWith("TVBox") }
@@ -116,6 +200,7 @@ internal fun homePages(): List<HomePageRef> {
                         addAll(e.members)
                     }
                 }
+                is HomeTopEntry.Group -> addAll(e.members)
             }
         }
     }

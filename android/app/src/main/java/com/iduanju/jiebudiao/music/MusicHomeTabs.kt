@@ -18,6 +18,7 @@ import com.iduanju.jiebudiao.ui.components.DoodleSparkle
 import com.iduanju.jiebudiao.ui.components.LocalAnimatedVisibilityScope
 import com.iduanju.jiebudiao.ui.components.LocalReduceMotion
 import com.iduanju.jiebudiao.ui.components.Motion
+import com.iduanju.jiebudiao.ui.components.SearchHistorySection
 import com.iduanju.jiebudiao.ui.components.continuitySharedBounds
 import com.iduanju.jiebudiao.ui.components.continuitySharedElement
 import com.iduanju.jiebudiao.ui.components.ymDashedRim
@@ -159,6 +160,10 @@ internal fun DiscoverTab(
     searchText: String,
     onSearchTextChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
+    searchHistoryEntries: List<String>,
+    onPickHistory: (String) -> Unit,
+    onRemoveHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
     searching: Boolean,
     searchResults: List<MusicTrack>,
     searchPlaceholder: String,
@@ -228,6 +233,16 @@ internal fun DiscoverTab(
                         Icon(Icons.Filled.Close, "清空", tint = sec, modifier = Modifier.size(16.dp))
                     }
                 }
+            }
+        }
+
+        if (searchText.isBlank() && !searching && searchResults.isEmpty() && searchHistoryEntries.isNotEmpty()) {
+            item("search-history") {
+                SearchHistorySection(
+                    searchHistoryEntries, "music",
+                    onPick = onPickHistory, onRemove = onRemoveHistory, onClear = onClearHistory,
+                    textColor = fg, secondaryColor = sec, chipColor = YMColors.fill,
+                )
             }
         }
 

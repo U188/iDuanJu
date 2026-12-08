@@ -39,28 +39,41 @@ impl CoreEngine {
             self.log_sink(),
         )
         .await?;
+        fn parse_categories(rows: &[Value], depth: usize) -> Vec<CategoryDef> {
+            if depth > 3 {
+                return Vec::new();
+            }
+            rows.iter()
+                .filter_map(|c| {
+                    let id = str_field(c.get("id"));
+                    let name = str_field(c.get("name"));
+                    if id.is_empty() || name.is_empty() {
+                        return None;
+                    }
+                    let children = if depth < 3 {
+                        c.get("children")
+                            .and_then(|v| v.as_array())
+                            .map(|a| parse_categories(a, depth + 1))
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    Some(CategoryDef {
+                        id,
+                        name,
+                        is_rank: c.get("isRank").and_then(|v| v.as_bool()).unwrap_or(false),
+                        group: opt_str_field(c.get("group")).map(|g| g.chars().take(30).collect()),
+                        is_home: c.get("isHome").and_then(|v| v.as_bool()).unwrap_or(false),
+                        children,
+                        selectable: c.get("selectable").and_then(|v| v.as_bool()).unwrap_or(true),
+                    })
+                })
+                .collect()
+        }
         let categories: Vec<CategoryDef> = raw
             .get("categories")
             .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|c| {
-                        let id = str_field(c.get("id"));
-                        let name = str_field(c.get("name"));
-                        if id.is_empty() || name.is_empty() {
-                            return None;
-                        }
-                        Some(CategoryDef {
-                            id,
-                            name,
-                            is_rank: c.get("isRank").and_then(|v| v.as_bool()).unwrap_or(false),
-                            group: opt_str_field(c.get("group"))
-                                .map(|g| g.chars().take(30).collect()),
-                            is_home: c.get("isHome").and_then(|v| v.as_bool()).unwrap_or(false),
-                        })
-                    })
-                    .collect()
-            })
+            .map(|a| parse_categories(a, 1))
             .unwrap_or_default();
 
         if !categories.is_empty() {
@@ -614,7 +627,17 @@ impl CoreEngine {
                     .collect()
             })
             .unwrap_or_default();
-        let seasons = self.normalize_media_items(raw.get("seasons"), &plugin);
+        let is_live = plugin.kind == PluginType::Live || raw.get("live").and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut seasons = self.normalize_media_items(raw.get("seasons"), &plugin);
+        if is_live && seasons.is_empty() {
+            let mut seen = HashSet::new();
+            seasons = self
+                .normalize_media_items(raw.get("related"), &plugin)
+                .into_iter()
+                .filter(|x| seen.insert(x.id.clone()))
+                .take(60)
+                .collect();
+        }
         let first_line_len = lines.first().map(|l| l.episodes.len()).unwrap_or(0);
         let total_eps = raw
             .get("totalEps")
@@ -622,8 +645,10 @@ impl CoreEngine {
             .map(|n| n as usize)
             .unwrap_or(first_line_len)
             .max(first_line_len);
-        let episode_label = opt_str_field(raw.get("episodeLabel")).unwrap_or_else(|| {
-            if total_eps > 1 {
+        let episode_label = opt_str_field(raw.get("episodeLabel")).filter(|_| !is_live).unwrap_or_else(|| {
+            if is_live {
+                "直播".to_string()
+            } else if total_eps > 1 {
                 format!("共{}集", total_eps)
             } else if total_eps == 1 {
                 "长视频".to_string()
@@ -676,6 +701,7 @@ impl CoreEngine {
             blocks,
             nested_items,
             unauthorized_media_domains,
+            is_live,
         }))
     }
 

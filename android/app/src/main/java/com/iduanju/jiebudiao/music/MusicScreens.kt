@@ -141,6 +141,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.iduanju.jiebudiao.IdjApp
+import com.iduanju.jiebudiao.data.SearchHistoryStore
 import com.iduanju.jiebudiao.ui.LocalNavigate
 import com.iduanju.jiebudiao.ui.components.LocalLayoutMetrics
 import com.iduanju.jiebudiao.ui.home.rootBottomInset
@@ -175,6 +176,7 @@ fun MusicHomePage(
     val metrics = LocalLayoutMetrics.current
     val vm: MusicHomeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "music-home")
     val scope = vm.scope
+    val searchHistory = remember { SearchHistoryStore(IdjApp.instance, "music") }
     val bottomInset = if (isRootTab) rootBottomInset() else 24.dp
 
     var subTab by remember { mutableStateOf(MusicSubTab.DISCOVER) }
@@ -205,6 +207,22 @@ fun MusicHomePage(
         scope.launch {
             delay(2200)
             if (toast == msg) toast = null
+        }
+    }
+
+    fun submitSearch() {
+        val q = searchText.trim()
+        if (q.isBlank()) return
+        searchHistory.add(q)
+        scope.launch {
+            searching = true
+            searchResults = MusicProviderHub.searchAll(
+                q,
+                store.enabledOnlineSources,
+                store.nasTracks,
+                store.cookieMap(),
+            )
+            searching = false
         }
     }
 
@@ -353,18 +371,11 @@ fun MusicHomePage(
                         searchText = it
                         if (it.isBlank()) searchResults = emptyList()
                     },
-                    onSearchSubmit = {
-                        scope.launch {
-                            searching = true
-                            searchResults = MusicProviderHub.searchAll(
-                                searchText,
-                                store.enabledOnlineSources,
-                                store.nasTracks,
-                                store.cookieMap(),
-                            )
-                            searching = false
-                        }
-                    },
+                    onSearchSubmit = { submitSearch() },
+                    searchHistoryEntries = searchHistory.entries,
+                    onPickHistory = { term -> searchText = term; submitSearch() },
+                    onRemoveHistory = searchHistory::remove,
+                    onClearHistory = searchHistory::clear,
                     searching = searching,
                     searchResults = searchResults,
                     searchPlaceholder = searchPlaceholder,

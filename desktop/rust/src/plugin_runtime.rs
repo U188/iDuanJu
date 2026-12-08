@@ -564,6 +564,7 @@ impl HostBridgeState {
                         | "url"
                         | "image.stripes"
                         | "image.aes"
+                        | "category.selectable"
                 );
                 Ok(json!(supported))
             }
