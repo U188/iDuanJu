@@ -172,7 +172,7 @@ private fun mineActions(navigate: (String) -> Unit, scope: kotlinx.coroutines.Co
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val host = com.iduanju.jiebudiao.ui.tv.components.LocalTvOverlayHost.current
     val up = IdjApp.instance.updater
-    val onUpdate: () -> Unit = { scope.launch { toast.show(up.manualCheck() ?: "已是最新版本") } }
+    val onUpdate: () -> Unit = { up.manualCheckAsync { toast.show(it ?: "已是最新版本") } }
     val onUpdateMirror: () -> Unit = {
         com.iduanju.jiebudiao.ui.tv.components.openTextEntry(
             host,

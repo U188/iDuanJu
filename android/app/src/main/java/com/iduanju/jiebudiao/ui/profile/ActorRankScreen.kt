@@ -49,6 +49,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private object ActorRanking {
+    /** App-lifetime scope: list state lives here, so rotation/navigation never cancels a page load. */
+    private val asyncScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    var refreshing by mutableStateOf(false)
+    fun loadAsync(refresh: Boolean = false) = asyncScope.launch { load(refresh) }
+    fun refreshAsync() { if (busy) return; asyncScope.launch { refreshing = true; try { load(refresh = true) } finally { refreshing = false } } }
     val actors = mutableStateListOf<HGRankedActor>()
     var date by mutableStateOf("")
     var busy by mutableStateOf(false)
@@ -149,7 +154,6 @@ fun ActorRankScreen(onBack: () -> Unit) {
 fun ActorRankList(bottomPadding: Dp = 24.dp, state: LazyListState = rememberLazyListState(), preferredPluginId: String? = null, header: (@Composable () -> Unit)? = null) {
     val store = ActorRanking
     var gender by rememberSaveable { mutableStateOf(ActorGender.All) }
-    val scope = rememberCoroutineScope()
     val navigate = LocalNavigate.current
     val plugins = store.availablePlugins()
     val resolvedPid = store.resolvedPluginId()
@@ -168,7 +172,7 @@ fun ActorRankList(bottomPadding: Dp = 24.dp, state: LazyListState = rememberLazy
     }
     val list by remember { derivedStateOf { if (gender == ActorGender.All) store.actors.toList() else store.actors.filter { it.gender == gender } } }
     LaunchedEffect(gender, list.size, store.busy, store.more, store.error, resolvedPid) {
-        if (resolvedPid != null && list.size < 20 && store.more && !store.busy && store.error == null) scope.launch { store.load() }
+        if (resolvedPid != null && list.size < 20 && store.more && !store.busy && store.error == null) ActorRanking.loadAsync()
     }
     if (plugins.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -177,12 +181,9 @@ fun ActorRankList(bottomPadding: Dp = 24.dp, state: LazyListState = rememberLazy
         }
         return
     }
-    var refreshing by remember { mutableStateOf(false) }
+    val refreshing = ActorRanking.refreshing
     GlassPullToRefresh(refreshing, {
-        if (!store.busy) scope.launch {
-            refreshing = true
-            try { store.load(refresh = true) } finally { refreshing = false }
-        }
+        ActorRanking.refreshAsync()
     }) {
         val shown = list
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
@@ -203,7 +204,7 @@ fun ActorRankList(bottomPadding: Dp = 24.dp, state: LazyListState = rememberLazy
                     onSelect = { id ->
                         if (id != store.activePluginId || store.loadedPluginId != id) {
                             store.activePluginId = id
-                            scope.launch { store.load(refresh = true) }
+                            ActorRanking.loadAsync(refresh = true)
                         }
                     },
                 )
@@ -224,13 +225,13 @@ fun ActorRankList(bottomPadding: Dp = 24.dp, state: LazyListState = rememberLazy
             }
             item("footer", "footer") {
                 val error = store.error
-                val retry: () -> Unit = { scope.launch { store.load(refresh = store.actors.isEmpty() || !store.more) } }
+                val retry: () -> Unit = { ActorRanking.loadAsync(refresh = store.actors.isEmpty() || !store.more) }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when {
                         error != null && store.actors.isEmpty() -> ErrorState("加载失败", note = error, onRetry = retry)
                         error != null -> GlassTextButton("$error · 重试", onClick = retry)
                         store.busy -> if (shown.isNotEmpty()) GlassSpinner(Modifier.padding(8.dp), 24.dp)
-                        store.more -> LaunchedEffect(store.actors.size) { scope.launch { store.load() } }
+                        store.more -> LaunchedEffect(store.actors.size) { ActorRanking.loadAsync() }
                         shown.isEmpty() -> EmptyState("暂无榜单数据", icon = Icons.Rounded.PersonOff)
                         else -> Text("已经到底了", color = IdjThemeColors.secondary, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
                     }

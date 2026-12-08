@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 fun UpdateDialog(u: AppUpdater) {
     val r = u.offer ?: return
     val c = IdjThemeColors
-    val scope = rememberCoroutineScope()
     var hint by remember(r.tag) { mutableStateOf<String?>(null) }
     val phase = u.phase
     val downloading = phase is AppUpdater.Phase.Downloading
@@ -31,8 +30,8 @@ fun UpdateDialog(u: AppUpdater) {
         is AppUpdater.Phase.Ready -> DialogAction("安装", ButtonTone.Primary) {
             if (!u.install(phase.file)) hint = "请允许 戒不掉「安装未知应用」，返回后再点一次「安装」。"
         }
-        is AppUpdater.Phase.Failed -> DialogAction("重试", ButtonTone.Primary) { scope.launch { u.download(r) } }
-        AppUpdater.Phase.Idle -> DialogAction("更新", ButtonTone.Primary) { scope.launch { u.download(r) } }
+        is AppUpdater.Phase.Failed -> DialogAction("重试", ButtonTone.Primary) { u.downloadAsync(r) }
+        AppUpdater.Phase.Idle -> DialogAction("更新", ButtonTone.Primary) { u.downloadAsync(r) }
     }
     GlassAlert(
         onDismissRequest = { if (phase !is AppUpdater.Phase.Downloading) u.dismiss() },

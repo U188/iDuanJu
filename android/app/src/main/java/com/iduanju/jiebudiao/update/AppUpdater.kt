@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.update
 
+import kotlinx.coroutines.launch
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +24,10 @@ import java.security.MessageDigest
  * Auto checks (app start) are throttled and silent on failure; 我的 → 检查更新 reports every outcome.
  */
 class AppUpdater(private val ctx: Context) {
+    /** App-lifetime scope (ctx is the Application): dialogs closing or rotating never cancel a download. */
+    private val asyncScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    fun downloadAsync(r: AppRelease) = asyncScope.launch { download(r) }
+    fun manualCheckAsync(onDone: suspend (String?) -> Unit) = asyncScope.launch { onDone(manualCheck()) }
     sealed interface Phase {
         data object Idle : Phase
         data class Downloading(val read: Long, val total: Long) : Phase
