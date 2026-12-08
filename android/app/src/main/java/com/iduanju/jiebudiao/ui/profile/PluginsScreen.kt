@@ -347,7 +347,7 @@ fun PluginsScreen(onBack: () -> Unit) {
                     store = store,
                     cms = cms,
                     accounts = accounts,
-                    scope = scope,
+                    scope = vm.scope,
                     adult = adult,
                     enableCMS = ia.settings.enableCMS,
                     showCmsTab = showCmsTab,
