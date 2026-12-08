@@ -75,6 +75,12 @@ internal fun PluginNovelCommentsSheet(
     fun message(e: Exception) = (e as? ProviderException)?.message ?: e.message ?: "加载失败"
 
     LaunchedEffect(pluginId, bookId, chapterId, tab) {
+        val lk = "$pluginId|$bookId|$chapterId|$tab"
+        if (vm.loadedKey == lk) return@LaunchedEffect
+        vm.loadedKey = lk
+        vm.loadJob?.cancel()
+        val g = ++vm.gen
+        vm.loadJob = vm.scope.launch {
         busy = true
         error = null
         try {
@@ -101,10 +107,13 @@ internal fun PluginNovelCommentsSheet(
             } else {
                 reviews = withContext(Dispatchers.IO) { plugin.reviews(bookId, 1) }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
             error = message(e)
+            vm.loadedKey = null
         } finally {
-            busy = false
+            if (g == vm.gen) busy = false
+        }
         }
     }
 
@@ -418,6 +427,9 @@ internal class PluginNovelReviewViewModel : androidx.lifecycle.ViewModel() {
     var busy by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
     private var inited = false
+    var loadedKey: String? = null
+    var loadJob: kotlinx.coroutines.Job? = null
+    var gen = 0
     val scope: CoroutineScope get() = viewModelScope
     fun initOnce(t: Int) { if (!inited) { inited = true; tab = t } }
 }
