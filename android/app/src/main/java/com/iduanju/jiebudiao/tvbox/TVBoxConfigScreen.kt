@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.tvbox
 
+import androidx.lifecycle.viewModelScope
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -69,7 +71,7 @@ import java.util.Locale
 /** Extra air above a section; rows inside a list stay close together. */
 private val Section = Modifier.padding(top = 12.dp)
 
-private class DepotPick(val depot: DepotRecord, /** The persisted depot entries belong to (nested lists are not kept). */ val owner: DepotRecord, val nested: Boolean)
+internal class DepotPick(val depot: DepotRecord, /** The persisted depot entries belong to (nested lists are not kept). */ val owner: DepotRecord, val nested: Boolean)
 
 /** TVBox 配置: import, configs and depots, trust, sites and live sources of the active config, network policy, LAN bridge. */
 @Composable
@@ -78,21 +80,23 @@ fun TVBoxConfigScreen(onBack: () -> Unit) {
     val store = IdjApp.instance.tvbox
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
+    val vm: TVBoxConfigViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "tvbox-config")
+    val scope = vm.scope
+    val appCtx = ctx.applicationContext
     val repo = store.activeRepo
-    var url by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var pasting by remember { mutableStateOf(false) }
-    var addingManual by remember { mutableStateOf(false) }
-    var depot by remember { mutableStateOf<DepotPick?>(null) }
-    var asking by remember { mutableStateOf<TVBoxRepo?>(null) }
+    var url by vm::url
+    var busy by vm::busy
+    var notice by vm::notice
+    var pasting by vm::pasting
+    var addingManual by vm::addingManual
+    var depot by vm::depot
+    var asking by vm::asking
     var menu by remember { mutableStateOf<TVBoxRepo?>(null) }
     var renaming by remember { mutableStateOf<TVBoxRepo?>(null) }
     var removing by remember { mutableStateOf<TVBoxRepo?>(null) }
     var choosing by remember { mutableStateOf<String?>(null) } // parse | doh
     var confirmAllowJar by remember { mutableStateOf(false) }
-    var sandboxBytes by remember { mutableStateOf(0L) }
+    var sandboxBytes by vm::sandboxBytes
     var tab by remember { mutableStateOf("点播站点") }
     val settings = IdjApp.instance.settings
     LaunchedEffect(store.repos.size, settings.allowTVBoxJar) {
@@ -125,7 +129,7 @@ fun TVBoxConfigScreen(onBack: () -> Unit) {
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) run("正在读取文件…", { val (name, bytes) = withContext(Dispatchers.IO) { readFile(ctx, uri) }; store.importLocal(bytes, name) })
+        if (uri != null) run("正在读取文件…", { val (name, bytes) = withContext(Dispatchers.IO) { readFile(appCtx, uri) }; store.importLocal(bytes, name) })
     }
     var pendingLanImportUrl by remember { mutableStateOf<String?>(null) }
     val localNetPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
@@ -378,4 +382,18 @@ private fun readFile(ctx: Context, uri: Uri): Pair<String, ByteArray> {
     val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "config.json"
     val bytes = ctx.contentResolver.openInputStream(uri)?.use { TVBoxNet.capped(it, 48 shl 20) } ?: throw ProviderException.invalid("无法读取文件")
     return name to bytes
+}
+
+
+/** Import/cleanup state for [TVBoxConfigScreen]; work runs in viewModelScope and must only use the application context. */
+internal class TVBoxConfigViewModel : androidx.lifecycle.ViewModel() {
+    var url by mutableStateOf("")
+    var busy by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<Pair<String, Boolean>?>(null)
+    var pasting by mutableStateOf(false)
+    var addingManual by mutableStateOf(false)
+    var depot by mutableStateOf<DepotPick?>(null)
+    var asking by mutableStateOf<TVBoxRepo?>(null)
+    var sandboxBytes by mutableStateOf(0L)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
