@@ -26,5 +26,12 @@ internal class NovelLoginViewModel : ViewModel() {
     private var inited = false
     val scope: CoroutineScope get() = viewModelScope
 
+    /** Cancel in-flight actions and clear transient state so the next open starts clean. */
+    fun resetOnClose() {
+        viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+        closeRequested = false; busy = false; fields = emptyList(); v2StateJson = "{}"
+        message = null; formStarted = false; fieldErrors.clear()
+    }
+
     fun initOnce(isLoggedIn: Boolean) { if (!inited) { inited = true; loggedIn = isLoggedIn } }
 }

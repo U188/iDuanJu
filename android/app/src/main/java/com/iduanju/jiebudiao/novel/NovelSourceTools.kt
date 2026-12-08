@@ -89,7 +89,7 @@ internal fun NovelSourceLoginSheet(
                     val existing = f.value ?: saved.optString(f.key).takeIf { it.isNotEmpty() } ?: f.defaultValue
                     if (f.key !in values || f.value != null) values[f.key] = existing
                 }
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 message = e.message ?: "登录表单加载失败"
             } finally {
                 busy = false
@@ -99,8 +99,8 @@ internal fun NovelSourceLoginSheet(
     }
 
     LaunchedEffect(source.id) { if (!vm.formStarted) { vm.formStarted = true; loadForm("{}") } }
-    LaunchedEffect(vm.closeRequested) { if (vm.closeRequested) { vm.closeRequested = false; vm.formStarted = false; onDismiss() } }
-    val dismiss: () -> Unit = { vm.formStarted = false; vm.message = null; onDismiss() }
+    LaunchedEffect(vm.closeRequested) { if (vm.closeRequested) { vm.resetOnClose(); onDismiss() } }
+    val dismiss: () -> Unit = { vm.resetOnClose(); onDismiss() }
 
     GlassBottomSheet(dismiss, title = "书源登录 · ${source.name}", contentPadding = PaddingValues(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,7 +195,7 @@ internal fun NovelSourceLoginSheet(
                                 message = out.ifBlank { "已执行" }
                                 loggedIn = LegadoLogin.isLoggedIn(source)
                             }
-                        } catch (e: Exception) {
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                             message = e.message ?: "执行失败"
                         } finally { busy = false }
                     }
@@ -211,7 +211,7 @@ internal fun NovelSourceLoginSheet(
                             val out = withContext(Dispatchers.IO) { LegadoLogin.runActionV1(source) }
                             message = out.ifBlank { "登录完成" }
                             loggedIn = LegadoLogin.isLoggedIn(source)
-                        } catch (e: Exception) {
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                             message = e.message ?: "登录失败"
                         } finally { busy = false }
                     }
