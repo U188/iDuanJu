@@ -137,7 +137,8 @@ private fun AudiobookChapters(
         disabledContentColor = colors.secondary.copy(alpha = .38f),
     )
     var descending by remember(book.key) { mutableStateOf(false) }
-    val loadVm: AudiobookChapterLoadViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "audiobook-chapters-${book.key}")
+    val loadVm: AudiobookChapterLoadViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "audiobook-chapters")
+    remember(loadVm, book.key) { loadVm.bind(book.key) }
     val busy = loadVm.busy
     val error = loadVm.error
     val chapters = if (descending) player.directory.chapters.asReversed() else player.directory.chapters
@@ -176,9 +177,19 @@ private fun AudiobookChapters(
 internal class AudiobookChapterLoadViewModel : androidx.lifecycle.ViewModel() {
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+    private var job: kotlinx.coroutines.Job? = null
+    private var boundKey: String? = null
+
+    /** One shared instance per host entry: switching book drops the previous load-more. */
+    fun bind(key: String) {
+        if (boundKey == key) return
+        boundKey = key
+        job?.cancel(); job = null; busy = false; error = null
+    }
+
     fun run(block: suspend () -> Unit) {
         if (busy) return
-        viewModelScope.launch {
+        job = viewModelScope.launch {
             busy = true; error = null
             try { block() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
