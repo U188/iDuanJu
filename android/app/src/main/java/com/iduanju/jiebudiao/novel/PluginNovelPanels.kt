@@ -61,8 +61,8 @@ internal fun PluginNovelCommentsSheet(
     val scope = rememberCoroutineScope()
     val hasPara = "paragraphComments" in capabilities
     val hasReviews = "reviews" in capabilities
-    val vm: PluginNovelReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "plugin-novel-review-$pluginId|$bookId|$chapterId")
-    remember(vm) { vm.initOnce(if (hasPara) 0 else 1) }
+    val vm: PluginNovelReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "plugin-novel-review")
+    remember(vm, pluginId, bookId, chapterId) { vm.bind("$pluginId|$bookId|$chapterId"); vm.initOnce(if (hasPara) 0 else 1) }
     var tab by vm::tab
     var paragraphs by vm::paragraphs
     var paragraphsKey by vm::paragraphsKey
@@ -432,4 +432,14 @@ internal class PluginNovelReviewViewModel : androidx.lifecycle.ViewModel() {
     var gen = 0
     val scope: CoroutineScope get() = viewModelScope
     fun initOnce(t: Int) { if (!inited) { inited = true; tab = t } }
+    private var boundKey: String? = null
+
+    /** One shared instance per host entry: a new plugin/book/chapter cancels old work and starts clean. */
+    fun bind(key: String) {
+        if (boundKey == key) return
+        boundKey = key
+        gen++; loadJob?.cancel(); loadJob = null; loadedKey = null; inited = false
+        paragraphs = emptyList(); paragraphsKey = ""; selectedPara = 0
+        paraComments = emptyList(); reviews = emptyList(); busy = true; error = null
+    }
 }
