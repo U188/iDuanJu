@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.ui.profile
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -61,9 +63,10 @@ fun SourcesScreen(onBack: () -> Unit) {
     var autoNext by remember { mutableStateOf(PlayerPrefs.getAutoNext(ctx)) }
     var autoContinueNextDrama by remember { mutableStateOf(PlayerPrefs.getAutoContinueNextDrama(ctx)) }
     var danmakuOn by remember { mutableStateOf(PlayerPrefs.getDanmaku(ctx)) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var tvboxResidueBytes by remember { mutableLongStateOf(0L) }
-    val scope = rememberCoroutineScope()
+    val vm: SourcesViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "sources")
+    var message by vm::message
+    var tvboxResidueBytes by vm::tvboxResidueBytes
+    val scope = vm.scope
     val adult = ia.cms.adultUnlocked
     LaunchedEffect(Unit) { tvboxResidueBytes = ia.tvbox.jarSandboxBytes() }
 
@@ -284,4 +287,12 @@ private fun PreferencePillRow(
             }
         }
     }
+}
+
+
+/** Message + TVBox residue state for [SourcesScreen]; cleanup runs in viewModelScope (app-level store only). */
+internal class SourcesViewModel : androidx.lifecycle.ViewModel() {
+    var message by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var tvboxResidueBytes by androidx.compose.runtime.mutableLongStateOf(0L)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }

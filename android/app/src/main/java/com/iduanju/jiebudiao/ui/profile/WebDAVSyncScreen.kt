@@ -1,5 +1,7 @@
 package com.iduanju.jiebudiao.ui.profile
 
+import androidx.lifecycle.viewModelScope
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,9 +28,10 @@ import java.util.Locale
 fun WebDAVSyncScreen(onBack: () -> Unit) {
     val c = IdjThemeColors
     val sync = IdjApp.instance.webdav
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
-    var isError by remember { mutableStateOf(false) }
+    val vm: WebDAVSyncViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "webdav-sync")
+    val scope = vm.scope
+    var message by vm::message
+    var isError by vm::isError
     var confirmClear by remember { mutableStateOf(false) }
 
     fun runAction(work: suspend () -> String) {
@@ -209,4 +212,12 @@ fun WebDAVSyncScreen(onBack: () -> Unit) {
             },
         )
     }
+}
+
+
+/** Result state for [WebDAVSyncScreen]; sync actions run in viewModelScope (app-level WebDAVSync only). */
+internal class WebDAVSyncViewModel : androidx.lifecycle.ViewModel() {
+    var message by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var isError by androidx.compose.runtime.mutableStateOf(false)
+    val scope: kotlinx.coroutines.CoroutineScope get() = viewModelScope
 }
