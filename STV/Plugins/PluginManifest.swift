@@ -81,13 +81,17 @@ struct PluginManifest: Codable, Hashable {
             self.key = key; self.label = label
         }
         init(from decoder: Decoder) throws {
+            // 非法形态（如数字/数组）按未声明处理（key 置空后归一化为 nil），不能让整份 manifest 解码失败。
             if let single = try? decoder.singleValueContainer(), let str = try? single.decode(String.self) {
                 key = str; label = nil
                 return
             }
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            key = try c.decode(String.self, forKey: .key)
-            label = try c.decodeIfPresent(String.self, forKey: .label)
+            if let c = try? decoder.container(keyedBy: CodingKeys.self), let k = try? c.decode(String.self, forKey: .key) {
+                key = k
+                if let l = try? c.decodeIfPresent(String.self, forKey: .label) { label = l }
+                return
+            }
+            key = ""; label = nil
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)

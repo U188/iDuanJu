@@ -298,6 +298,7 @@ final class SourceGate: ObservableObject {
             var copy = f
             copy.sourceKeys = Array(NSOrderedSet(array: f.sourceKeys.map(Self.normalizeHomeKey))) as? [String] ?? f.sourceKeys.map(Self.normalizeHomeKey)
             if let last = copy.lastActiveKey { copy.lastActiveKey = Self.normalizeHomeKey(last) }
+            if let gk = copy.groupKey { copy.groupKey = PluginManifest.normalizeHomeGroupKey(gk) }
             return copy
         }.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.sourceKeys.isEmpty }
     }
@@ -393,6 +394,7 @@ final class SourceGate: ObservableObject {
             saveFolders()
             homeOrder = order
             d.set(order, forKey: Self.homeOrderKey)
+            revision += 1
         }
         if let prevKey, prevKey != newKey,
            let idx = folders.firstIndex(where: { $0.groupKey == prevKey }),
