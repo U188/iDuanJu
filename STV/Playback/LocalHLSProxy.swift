@@ -41,6 +41,8 @@ final class LocalHLSProxy: @unchecked Sendable {
         var unwrapPNG: Bool = false
         /// MP4 chunk size (CENC uses small chunks so the header and first frames arrive fast on slow links).
         var chunk = BufferSettings.mp4Chunk
+        /// Plugin-declared `proxy.parallelRange`: fetch MP4 chunks with this many concurrent upstream requests (0/1 = sequential).
+        var parallelConnections: Int = 0
         /// TVBox: address policy of the playlist and of everything it names (see `LanPolicy`).
         var lan: Bool? = nil
         /// Insertion order for bounded FIFO eviction (never wipes active routes wholesale).
@@ -119,8 +121,12 @@ final class LocalHLSProxy: @unchecked Sendable {
     }
 
     /// Proxy URL for a progressive MP4 (Range requests served chunk-wise from the prefetch cache).
-    func mp4URL(_ upstream: String, headers: [String: String], budget: Int) -> String? {
-        register(upstream, headers: headers, strip: false, budget: budget, kind: "v.mp4")
+    func mp4URL(_ upstream: String, headers: [String: String], budget: Int, parallelConnections: Int = 0) -> String? {
+        guard let u = register(upstream, headers: headers, strip: false, budget: budget, kind: "v.mp4") else { return nil }
+        if parallelConnections > 1, let token = Self.token(of: u) {
+            lock.lock(); routes[token]?.parallelConnections = min(parallelConnections, 12); lock.unlock()
+        }
+        return u
     }
 
     /// Proxy URL for an encrypted (CENC AES-CTR) progressive MP4, decrypted range by range as it is served,
@@ -779,21 +785,72 @@ final class LocalHLSProxy: @unchecked Sendable {
         guard await send(c, Data(out.utf8)) else { return c.cancel() }
         if head { return finish(c) }
         var aborted = false
-        for i in indices {
-            let lo = i * chunk, hi = min(total, lo + chunk) - 1
-            var data: Data
-            if i == indices[0], let first { data = first }
-            else {
-                // Headers are out: abort cleanly so the player sees a broken transfer and re-requests the missing range.
-                guard let d = try? await mp4Chunk(token, url, rt, i, total) else { aborted = true; break }
-                data = d
+        var clientGone = false
+        let connections = max(1, rt.parallelConnections)
+        if connections == 1 {
+            for i in indices {
+                let lo = i * chunk, hi = min(total, lo + chunk) - 1
+                var data: Data
+                if i == indices[0], let first { data = first }
+                else {
+                    // Headers are out: abort cleanly so the player sees a broken transfer and re-requests the missing range.
+                    guard let d = try? await mp4Chunk(token, url, rt, i, total) else { aborted = true; break }
+                    data = d
+                }
+                // CENC: the pre-buffer keeps ciphertext; decrypt each chunk on its way out.
+                if let plan = route(token)?.cenc { guard (try? plan.apply(&data, at: lo)) != nil else { aborted = true; break } }
+                let a = max(want.lowerBound, lo) - lo, b = min(want.upperBound, hi) - lo
+                guard a <= b, b < data.count else { aborted = true; break }
+                if !(await send(c, data.subdata(in: a..<(b + 1)))) { return c.cancel() }   // player hung up (seek)
             }
-            // CENC: the pre-buffer keeps ciphertext; decrypt each chunk on its way out.
-            if let plan = route(token)?.cenc { guard (try? plan.apply(&data, at: lo)) != nil else { aborted = true; break } }
-            let a = max(want.lowerBound, lo) - lo, b = min(want.upperBound, hi) - lo
-            guard a <= b, b < data.count else { aborted = true; break }
-            if !(await send(c, data.subdata(in: a..<(b + 1)))) { return c.cancel() }   // player hung up (seek)
+        } else {
+            // Parallel chunk fetches (plugin-declared proxy.parallelRange): keep a bounded
+            // window of upstream requests in flight, send strictly in chunk order.
+            await withTaskGroup(of: (Int, Result<Data, Error>).self) { group in
+                var group = group // inout 参数不能被嵌套函数捕获，先拷贝为本地变量
+                var buffered: [Int: Data] = [:]
+                if let first { buffered[indices[0]] = first }
+                var nextFetchPos = first != nil ? 1 : 0
+                var nextSendPos = 0
+                var inFlight = 0
+                func fill() {
+                    while inFlight < connections && nextFetchPos < indices.count {
+                        let idx = indices[nextFetchPos]
+                        nextFetchPos += 1
+                        inFlight += 1
+                        group.addTask { [self] in
+                            do { return (idx, .success(try await self.mp4Chunk(token, url, rt, idx, total))) }
+                            catch { return (idx, .failure(error)) }
+                        }
+                    }
+                }
+                fill()
+                sendLoop: while nextSendPos < indices.count {
+                    let idx = indices[nextSendPos]
+                    while buffered[idx] == nil {
+                        guard let res = await group.next() else { aborted = true; break sendLoop }
+                        inFlight -= 1
+                        switch res.1 {
+                        case .success(let d): buffered[res.0] = d
+                        case .failure: aborted = true; break sendLoop
+                        }
+                    }
+                    guard let raw = buffered.removeValue(forKey: idx) else { aborted = true; break }
+                    let lo = idx * chunk
+                    var data = raw
+                    if let plan = route(token)?.cenc {
+                        do { try plan.apply(&data, at: lo) } catch { aborted = true; break }
+                    }
+                    let a = max(want.lowerBound, lo) - lo, b = min(want.upperBound, lo + chunk - 1) - lo
+                    guard a <= b, b < data.count else { aborted = true; break }
+                    if !(await send(c, data.subdata(in: a..<(b + 1)))) { clientGone = true; group.cancelAll(); c.cancel(); return }   // player hung up (seek)
+                    nextSendPos += 1
+                    fill()
+                }
+                if aborted { group.cancelAll() }
+            }
         }
+        if clientGone { return }
         if aborted { c.forceCancel() } else { finish(c) }
     }
 

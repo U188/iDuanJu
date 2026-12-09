@@ -232,6 +232,8 @@ struct HGStream: Hashable, Identifiable {
     var lan: Bool? = nil
     /// Optional pre-resolved/rewritten HLS playlist text (e.g. plugins decrypting out-of-band AES-128 keys).
     var hlsManifest: String? = nil
+    /// Plugin-declared `proxy.parallelRange` connections (0 = off): concurrent MP4 chunk fetches in the loopback proxy.
+    var parallelConnections: Int = 0
     var id: String { streamId ?? quality ?? url }
 }
 

@@ -737,8 +737,20 @@ struct JSVideoProvider: SiteProvider {
             var h = PluginOut.headers(st["headers"])
             if h["User-Agent"] == nil { h["User-Agent"] = rec.learnedUA ?? PluginHostContext.defaultUA }
             let mimeHint = (fmt == "hls" || inlineManifest != nil) ? "application/x-mpegURL" : "video/mp4"
+            let dimWH: (String) -> Int? = { k in
+                if let n = st[k] as? NSNumber { return n.intValue > 0 ? n.intValue : nil }
+                if let s = st[k] as? String, let v = Int(s), v > 0 { return v }
+                return nil
+            }
+            let parallelConns: Int = {
+                guard let pr = (st["proxy"] as? [String: Any])?["parallelRange"] as? [String: Any],
+                      let n = pr["connections"] as? NSNumber else { return 0 }
+                return min(max(n.intValue, 0), 12)
+            }()
             streams.append(HGStream(streamId: "p\(i)", quality: PluginOut.s(st["name"], max: 40).nonEmptyOr(host), url: u, key: key,
-                                    kind: kind, headers: h, format: mimeHint, hlsManifest: inlineManifest))
+                                    width: dimWH("width"), height: dimWH("height"),
+                                    kind: kind, headers: h, format: mimeHint, hlsManifest: inlineManifest,
+                                    parallelConnections: parallelConns))
         }
         guard let first = streams.first else { throw ProviderError.upstream("插件没有返回可播放的公网 HTTPS 地址") }
         let danmakuURL = PluginDanmaku.capturePlayDanmaku(
