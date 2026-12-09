@@ -131,7 +131,9 @@ return {
 };
 ```
 
-`proxy` 能声明的处理（都由 App 原生代码执行，插件不在播放热路径里跑代码）：`stripFakeHeader`（去假头）、`hlsKey`（覆盖 AES-128 key）、`segmentDecrypt`（分段解密）、`drm: {type:'cenc-ctr', key}`（CENC MP4 解密）、`rewriteHosts`（段地址换 CDN）。
+`proxy` 能声明的处理（都由 App 原生代码执行，插件不在播放热路径里跑代码）：`stripFakeHeader`（去假头）、`hlsKey`（覆盖 AES-128 key）、`segmentDecrypt`（分段解密）、`drm: {type:'cenc-ctr', key}`（CENC MP4 解密）、`rewriteHosts`（段地址换 CDN）、`parallelRange: {connections, blockBytes}`（渐进式文件按块并发拉取、按序回送；上游不支持 Range 时自动回落单连接，未实现该声明的宿主忽略它）。
+
+流对象还可带 `width`/`height`（整数，像素）：宿主原样透传到流模型，插件应只在有实测依据时填写（如文件名/转码响应中的分辨率），不要凭码率猜测。
 
 图片同理：`transform: {type:'stripes', segments: 10}` 让 App 原生把打乱的横条拼回去（18comic 这类）；`{type:'aes', ...}` 解密加密图片（黄果封面这类）。
 
