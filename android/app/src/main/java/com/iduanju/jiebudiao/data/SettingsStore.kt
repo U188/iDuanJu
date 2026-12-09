@@ -12,6 +12,8 @@ data class HomeFolder(
     val sourceKeys: List<String> = emptyList(),
     val lastActiveKey: String? = null,
     val locked: Boolean = false,
+    /** Non-null only for folders auto-created from a plugin manifest `homeGroup`. */
+    val groupKey: String? = null,
 )
 
 /** Public hygiene: optional player device override "did,iid" — never hard-coded. */
@@ -43,6 +45,9 @@ class SettingsStore(ctx: Context) {
     var homeHidden by mutableStateOf<Set<String>>(readStringList(KEY_HOME_HIDDEN).toSet() - "hongguo")
         private set
     var homeFolders by mutableStateOf<List<HomeFolder>>(readFolders())
+        private set
+    /** Auto-group keys the user dissolved; automatic grouping must not recreate them. */
+    var dismissedHomeGroups by mutableStateOf<List<String>>(emptyList())
         private set
     var homeAliases by mutableStateOf<Map<String, String>>(readStringMap(KEY_HOME_ALIASES))
         private set
@@ -133,6 +138,7 @@ class SettingsStore(ctx: Context) {
         homeOrder = readStringList(KEY_HOME_ORDER)
         homeHidden = readStringList(KEY_HOME_HIDDEN).toSet() - "hongguo"
         homeFolders = readFolders()
+        dismissedHomeGroups = readStringList(KEY_DISMISSED_HOME_GROUPS)
         homeAliases = readStringMap(KEY_HOME_ALIASES)
         pinnedSearchSources = readStringList(KEY_PINNED_SEARCH)
     }
@@ -181,6 +187,84 @@ class SettingsStore(ctx: Context) {
         homeOrder = curOrder
         writeStringList(KEY_HOME_ORDER, curOrder)
         return folder
+    }
+
+    private fun autoGroupRegistry(key: String, declared: String?): Pair<String, String> = when (key) {
+        "uhd" -> "4K" to "film"
+        "live" -> "直播" to "live"
+        "shortdrama" -> "短剧" to "bolt"
+        "comic" -> "漫画" to "comic"
+        "video" -> "影视" to "film"
+        "cms" -> "采集站" to "server"
+        else -> (declared?.trim()?.take(20)?.ifEmpty { null } ?: key) to "folder"
+    }
+
+    /**
+     * 顶栏自动组（与桌面 Rust 同一规则）：仅首次安装加入、更新改组时迁移；
+     * 不做启动纠偏，用户手动移出/改名/排序不受影响。无声明插件直接返回（走原有平铺/类型折叠）。
+     */
+    fun applyAutoHomeGroup(prevKey: String?, newKey: String?, declaredLabel: String?, pluginId: String) {
+        if (prevKey != null && prevKey == newKey) return
+        val norm = normalizeHomeKey(pluginId)
+        var folders = homeFolders
+        var order = homeOrder
+        var dirty = false
+        fun persist() {
+            homeFolders = folders
+            writeFolders(folders)
+            homeOrder = order
+            writeStringList(KEY_HOME_ORDER, order)
+        }
+        if (prevKey != null && prevKey != newKey) {
+            val idx = folders.indexOfFirst { it.groupKey == prevKey }
+            if (idx >= 0 && norm in folders[idx].sourceKeys) {
+                val rem = folders[idx].sourceKeys.filterNot { it == norm }
+                if (rem.isEmpty()) {
+                    val gone = folders[idx]
+                    folders = folders.filterIndexed { i, _ -> i != idx }
+                    order = order.filterNot { it == "folder:${gone.id}" }
+                } else {
+                    folders = folders.mapIndexed { i, f ->
+                        if (i == idx) f.copy(sourceKeys = rem, lastActiveKey = f.lastActiveKey?.takeIf { it in rem } ?: rem.first()) else f
+                    }
+                }
+                dirty = true
+            }
+        }
+        if (newKey == null) {
+            if (dirty) persist()
+            return
+        }
+        if (newKey in dismissedHomeGroups) {
+            if (dirty) persist()
+            return
+        }
+        if (folders.any { norm in it.sourceKeys }) {
+            if (dirty) persist()
+            return
+        }
+        val existingIdx = folders.indexOfFirst { it.groupKey == newKey }
+        folders = if (existingIdx >= 0) {
+            folders.mapIndexed { i, f ->
+                if (i == existingIdx && norm !in f.sourceKeys) f.copy(sourceKeys = f.sourceKeys + norm) else f
+            }
+        } else {
+            val (name, icon) = autoGroupRegistry(newKey, declaredLabel)
+            val folder = HomeFolder(
+                id = "f_grp_$newKey", name = name, icon = icon,
+                sourceKeys = listOf(norm), lastActiveKey = norm, locked = false, groupKey = newKey,
+            )
+            val tok = "folder:${folder.id}"
+            if (tok !in order) order = order + tok
+            folders + folder
+        }
+        persist()
+        setHomeHidden(norm, false)
+    }
+
+    fun setDismissedHomeGroupsBulk(list: List<String>) {
+        dismissedHomeGroups = list.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        writeStringList(KEY_DISMISSED_HOME_GROUPS, dismissedHomeGroups)
     }
 
     fun updateFolder(updated: HomeFolder) {
@@ -269,6 +353,13 @@ class SettingsStore(ctx: Context) {
 
     fun dissolveFolder(folderId: String, foldMembers: Boolean = false) {
         val target = homeFolders.firstOrNull { it.id == folderId } ?: return
+        // 解散自动组时记住组名，之后同组新插件安装不再自动重建。
+        target.groupKey?.let { gk ->
+            if (gk !in dismissedHomeGroups) {
+                dismissedHomeGroups = dismissedHomeGroups + gk
+                writeStringList(KEY_DISMISSED_HOME_GROUPS, dismissedHomeGroups)
+            }
+        }
         val next = homeFolders.filterNot { it.id == folderId }
         homeFolders = next
         unlockedFolderIds = unlockedFolderIds - folderId
@@ -322,7 +413,7 @@ class SettingsStore(ctx: Context) {
                 }.orEmpty()
                 if (ks.isEmpty()) continue
                 val last = o.optString("lastActiveKey").takeIf { it.isNotBlank() }?.let(::normalizeHomeKey)
-                add(HomeFolder(id = id, name = name, icon = o.optString("icon", "folder").ifBlank { "folder" }, sourceKeys = ks, lastActiveKey = last ?: ks.first(), locked = o.optBoolean("locked", false)))
+                add(HomeFolder(id = id, name = name, icon = o.optString("icon", "folder").ifBlank { "folder" }, sourceKeys = ks, lastActiveKey = last ?: ks.first(), locked = o.optBoolean("locked", false), groupKey = o.optString("groupKey").trim().lowercase().takeIf { it.isNotEmpty() }))
             }
         }
     }.getOrDefault(emptyList())
@@ -336,7 +427,8 @@ class SettingsStore(ctx: Context) {
                 .put("icon", f.icon)
                 .put("sourceKeys", org.json.JSONArray(f.sourceKeys))
                 .put("lastActiveKey", f.lastActiveKey ?: "")
-                .put("locked", f.locked))
+                .put("locked", f.locked)
+                .put("groupKey", f.groupKey ?: ""))
         }
         sp.edit().putString(KEY_HOME_FOLDERS, arr.toString()).apply()
     }
@@ -363,6 +455,7 @@ class SettingsStore(ctx: Context) {
         private const val KEY_HOME_ORDER = "stv.home.sourceOrder"
         private const val KEY_HOME_HIDDEN = "stv.home.hiddenSources"
         private const val KEY_HOME_FOLDERS = "stv.home.folders"
+        private const val KEY_DISMISSED_HOME_GROUPS = "stv.home.dismissedGroups"
         private const val KEY_HOME_ALIASES = "stv.home.sourceAliases"
         private const val KEY_PINNED_SEARCH = "stv.search.pinnedSources"
 

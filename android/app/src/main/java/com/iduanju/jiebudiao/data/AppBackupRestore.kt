@@ -700,6 +700,10 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
             st.resetHomeOrder()
             if (incOrder.isNotEmpty()) st.updateHomeOrder(incOrder.distinct())
         }
+        hp.optJSONArray("dismissedHomeGroups")?.let { arr ->
+            val incDismissed = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+            st.setDismissedHomeGroupsBulk(incDismissed)
+        }
         hp.optJSONArray("homeHidden")?.let { arr ->
             val incHidden = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank)?.let(SettingsStore::normalizeHomeKey) }
             st.clearHomeHidden()
@@ -722,6 +726,7 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
                             sourceKeys = keys,
                             lastActiveKey = o.optString("lastActiveKey").takeIf(String::isNotBlank)?.let(SettingsStore::normalizeHomeKey),
                             locked = o.optBoolean("locked", false),
+                            groupKey = com.iduanju.jiebudiao.core.plugin.PluginManifest.normalizeHomeGroupKey(o.optString("groupKey")),
                         ))
                     }
                 }

@@ -548,6 +548,7 @@ private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
     out.put("homePrefs", JSONObject().apply {
         put("homeOrder", JSONArray(st.homeOrder))
         put("homeHidden", JSONArray(st.homeHidden.sorted()))
+        put("dismissedHomeGroups", JSONArray(st.dismissedHomeGroups))
         if (st.homeFolders.isNotEmpty()) {
             val fArr = JSONArray()
             for (f in st.homeFolders) {
@@ -557,7 +558,8 @@ private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
                     .put("icon", f.icon)
                     .put("sourceKeys", JSONArray(f.sourceKeys))
                     .put("lastActiveKey", f.lastActiveKey ?: "")
-                    .put("locked", f.locked))
+                    .put("locked", f.locked)
+                    .put("groupKey", f.groupKey ?: ""))
             }
             put("homeFolders", fArr)
         }

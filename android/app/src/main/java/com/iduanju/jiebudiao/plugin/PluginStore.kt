@@ -31,6 +31,9 @@ class PluginStore(private val ctx: Context,
         val capabilities: List<String>? = null,
         /** `sha256-<base64>` of the entry script at install time; null for records persisted before this field existed. */
         val entryHash: String? = null,
+        /** Normalized manifest `homeGroup` declaration; null for undeclared/legacy records. */
+        val homeGroupKey: String? = null,
+        val homeGroupLabel: String? = null,
     ) {
         fun toJSON() = JSONObject()
             .put("id", id)
@@ -44,6 +47,8 @@ class PluginStore(private val ctx: Context,
                 if (extraDomains.isNotEmpty()) put("extraDomains", JSONArray(extraDomains))
                 capabilities?.let { put("capabilities", JSONArray(it)) }
                 entryHash?.let { put("entryHash", it) }
+                homeGroupKey?.let { put("homeGroupKey", it) }
+                homeGroupLabel?.let { put("homeGroupLabel", it) }
             }
         companion object {
             fun of(o: JSONObject): Installed {
@@ -67,6 +72,8 @@ class PluginStore(private val ctx: Context,
                         (0 until a.length()).mapNotNull { idx -> a.optString(idx).takeIf { it.isNotEmpty() } }
                     },
                     entryHash = o.optString("entryHash").takeIf { it.startsWith("sha256-") },
+                    homeGroupKey = o.optString("homeGroupKey").takeIf { it.isNotEmpty() },
+                    homeGroupLabel = o.optString("homeGroupLabel").takeIf { it.isNotEmpty() },
                 )
             }
         }
@@ -251,6 +258,8 @@ class PluginStore(private val ctx: Context,
                 extraDomains = prev?.extraDomains.orEmpty(),
                 capabilities = m.capabilities,
                 entryHash = PluginManifest.fileHash(b.source.toByteArray(Charsets.UTF_8)),
+                homeGroupKey = m.homeGroupKey,
+                homeGroupLabel = m.homeGroupLabel,
             )
             extraDomainsCache[m.id] = r.extraDomains
             val i = plugins.indexOfFirst { it.id == m.id }
@@ -261,6 +270,12 @@ class PluginStore(private val ctx: Context,
             com.iduanju.jiebudiao.ui.home.BoardCache.invalidate(m.id)
             com.iduanju.jiebudiao.ui.search.clearSearchHotCache()
             com.iduanju.jiebudiao.ui.profile.invalidateActorRanking()
+            // 顶栏自动组：首次安装加入声明的 homeGroup、更新改组时迁移（失败不影响安装本身）。
+            runCatching {
+                com.iduanju.jiebudiao.IdjApp.instance.settings.applyAutoHomeGroup(
+                    prev?.homeGroupKey, r.homeGroupKey, r.homeGroupLabel, r.id,
+                )
+            }
             rec = r
         }
         log(m.id, "✓ 已安装 ${m.name} ${m.version}")
@@ -278,6 +293,7 @@ class PluginStore(private val ctx: Context,
         File(root, id).deleteRecursively()
         onMainSync {
             plugins.removeAll { it.id == id }
+            runCatching { com.iduanju.jiebudiao.IdjApp.instance.settings.removeSourceFromFolder(id) }
             save()
             com.iduanju.jiebudiao.data.Catalog.invalidatePlugin(id)
             com.iduanju.jiebudiao.ui.home.PluginEditorialCache.invalidate(id)

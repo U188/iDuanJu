@@ -50,6 +50,9 @@ data class PluginManifest(
     val integrityHash: String? = null,
     val loginUrl: String? = null,
     val cookieShare: List<CookieShareRule> = emptyList(),
+    /** Normalized `homeGroup` declaration (null when absent/invalid). */
+    val homeGroupKey: String? = null,
+    val homeGroupLabel: String? = null,
     val raw: JSONObject,
 ) {
     val httpDomains get() = http
@@ -134,6 +137,7 @@ data class PluginManifest(
                     names = strs(obj.optJSONArray("names")),
                 )
             }
+            val homeGroup = parseHomeGroup(o.opt("homeGroup"))
             return PluginManifest(
                 schema = (req("schema") as? Number)?.toInt() ?: throw PluginException.invalidManifest(listOf("manifest 字段类型不对：schema")),
                 id = req("id").toString(), name = req("name").toString(), version = req("version").toString(),
@@ -152,6 +156,8 @@ data class PluginManifest(
                 integrityHash = integHash,
                 loginUrl = o.optString("loginUrl").ifEmpty { null },
                 cookieShare = cookieShare,
+                homeGroupKey = homeGroup?.first,
+                homeGroupLabel = homeGroup?.second,
                 raw = o,
             )
         }
@@ -167,6 +173,26 @@ data class PluginManifest(
             return 0
         }
         fun fileHash(d: ByteArray) = "sha256-" + Base64Codec.encode(MessageDigest.getInstance("SHA-256").digest(d))
+
+        fun normalizeHomeGroupKey(raw: String): String? {
+            val k = raw.trim().lowercase()
+            if (k.isEmpty() || k.length > 32 || !Regex("^[a-z0-9][a-z0-9_-]*$").matches(k)) return null
+            return k
+        }
+
+        /** Parses manifest `homeGroup` (string key or `{key, label?}`); invalid values yield null. */
+        fun parseHomeGroup(v: Any?): Pair<String, String?>? {
+            val (rawKey, rawLabel) = when (v) {
+                is String -> v to null
+                is JSONObject -> {
+                    val k = v.optString("key").ifEmpty { return null }
+                    k to v.optString("label").ifEmpty { null }
+                }
+                else -> return null
+            }
+            val key = normalizeHomeGroupKey(rawKey) ?: return null
+            return key to rawLabel?.trim()?.take(20)?.ifEmpty { null }
+        }
     }
 }
 
