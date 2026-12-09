@@ -177,14 +177,17 @@ internal class ParallelRangeDataSource(
         delegate?.let { return it.read(buffer, offset, length) }
         if (length == 0) return 0
         val sp = spec ?: return C.RESULT_END_OF_INPUT
-        synchronized(lock) {
+        val taken: Int = synchronized(lock) {
             while (!this.buffer.containsKey(sendAt) && failure == null && !closed) {
                 if (sendAt > endPos) return C.RESULT_END_OF_INPUT
                 try { lock.wait() } catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw IOException("interrupted") }
             }
-            failure?.let { throw IOException(it) }
-            if (closed || sendAt > endPos) return C.RESULT_END_OF_INPUT
-            val chunk = this.buffer[sendAt] ?: return C.RESULT_END_OF_INPUT
+            // 已缓冲的块优先于后续块的失败：先把手头这块喂完，缺块时才抛错。
+            val chunk = this.buffer[sendAt]
+            if (chunk == null) {
+                failure?.let { throw IOException(it) }
+                return C.RESULT_END_OF_INPUT
+            }
             val available = chunk.size - sendOffset
             val take = min(length, available)
             System.arraycopy(chunk, sendOffset, buffer, offset, take)
@@ -195,9 +198,11 @@ internal class ParallelRangeDataSource(
                 sendOffset = 0
                 lock.notifyAll()
             }
-            listener?.onBytesTransferred(this, sp, false, take)
-            return take
+            take
         }
+        // 监听器回调放到锁外，避免与上层（如 CacheDataSource）的锁顺序交叉。
+        listener?.onBytesTransferred(this, sp, false, taken)
+        return taken
     }
 
     override fun getUri(): Uri? = delegate?.uri ?: uri
