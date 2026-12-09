@@ -32,29 +32,58 @@ import com.iduanju.jiebudiao.ui.theme.IdjDarkColors
 
 /** What the decoder is really playing. */
 @Immutable
-data class TechTags(val res: String? = null, val range: String? = null, val codec: String? = null, val audio: String? = null, val fps: Int? = null) {
+data class TechTags(val res: String? = null, val range: String? = null, val codec: String? = null, val audio: String? = null, val fps: Int? = null,
+    /** Dolby Vision profile parsed from the codec string (5/7/8…), 0 when not Dolby Vision / unknown. */
+    val dvProfile: Int = 0) {
+    /** True for HDR formats with a compatible base layer usable after tone mapping (HDR10/HLG/DV P7/P8), false for single-layer P5. */
+    val hasHdrBaseLayer: Boolean get() = range == "HDR10" || range == "HLG" || dvProfile == 7 || dvProfile == 8
+
     companion object {
         private val resolutionLabel = Regex("""\d{3,4}[pP]""")
+
+        /**
+         * Dolby Vision profile from a codec string such as `dvh1.05.06.BL0`, `dvhe.07.06` or `dvh1.08.06`:
+         * second dot-token is the profile number. Returns 0 when not Dolby Vision / unparseable.
+         */
+        fun dolbyProfileOf(codecs: String?): Int {
+            val first = codecs?.substringBefore('.')?.lowercase() ?: return 0
+            if (!first.startsWith("dv") && !first.startsWith("dav1")) return 0
+            return codecs.split('.').getOrNull(1)?.toIntOrNull() ?: 0
+        }
 
         fun from(p: ExoPlayer, quality: String?): TechTags {
             val v = p.videoFormat; val a = p.audioFormat
             // Source labels are often line names ("线路 1 · 高清"); only a real resolution replaces the measured one.
             val res = quality?.takeIf { resolutionLabel.matches(it) }?.uppercase()
                 ?: v?.let { f -> val h = minOf(f.width, f.height); if (h > 0) "${h}P" else null }
-            val codec = v?.sampleMimeType?.let {
-                when { it.contains("hevc") -> "HEVC"; it.contains("avc") -> "H.264"; it.contains("av01") -> "AV1"; it.contains("vp9") || it.contains("vp09") -> "VP9"; else -> null }
-            }
             val dolbyVision = v?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
                 v?.codecs?.let { c -> c.startsWith("dvh") || c.startsWith("dvav") || c.startsWith("dva1") || c.startsWith("dav1") } == true
+            val dvProfile = if (dolbyVision) dolbyProfileOf(v?.codecs) else 0
+            val isHlg = v?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG
+            // Dolby Vision over HEVC/AV1 still reports its underlying codec for the badge.
+            val codec = when {
+                dolbyVision && v?.codecs?.let { it.startsWith("dvh") || it.startsWith("dvhe") } == true -> "HEVC"
+                dolbyVision && v?.codecs?.let { it.startsWith("dvav") || it.startsWith("dva1") || it.startsWith("dav1") } == true -> "AV1"
+                else -> v?.sampleMimeType?.let {
+                    when { it.contains("hevc") -> "HEVC"; it.contains("avc") -> "H.264"; it.contains("av01") -> "AV1"; it.contains("vp9") || it.contains("vp09") -> "VP9"; else -> null }
+                }
+            }
             val range = when {
-                dolbyVision -> "Dolby Vision"
-                v?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
+                dolbyVision -> when (dvProfile) {
+                    8 -> if (isHlg) "DV P8.4" else "DV P8.1"
+                    in 4..10 -> "DV P$dvProfile"
+                    else -> "Dolby Vision"
+                }
+                isHlg -> "HLG"
                 v?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
                 else -> "SDR"
             }
+            if (v != null) android.util.Log.i("IDJ",
+                "videoFormat mime=${v.sampleMimeType} codecs=${v.codecs} ${v.width}x${v.height} fps=${v.frameRate} " +
+                    "transfer=${v.colorInfo?.colorTransfer} space=${v.colorInfo?.colorSpace} range=${v.colorInfo?.colorRange} dvProfile=$dvProfile")
             val audio = a?.let { f -> val n = audioName(f.sampleMimeType) ?: "音频"; if (f.channelCount > 0) "$n ${f.channelCount}.0" else n }
             val fps = v?.frameRate?.takeIf { it > 0 }?.let { Math.round(it) }
-            return TechTags(res, if (v != null) range else null, codec, audio, fps)
+            return TechTags(res, if (v != null) range else null, codec, audio, fps, dvProfile)
         }
 
         fun audioName(mime: String?): String? = when {
