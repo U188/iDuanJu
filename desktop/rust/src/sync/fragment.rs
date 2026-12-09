@@ -52,6 +52,7 @@ fn home_prefs(s: &AppSettings) -> Value {
         "homeAliases": s.home_aliases.iter().collect::<BTreeMap<_, _>>(),
         "pinnedSearchSources": s.pinned_search_sources,
         "homeFolders": s.home_folders.iter().map(home_folder).collect::<Vec<_>>(),
+        "dismissedHomeGroups": s.dismissed_home_groups,
     })
 }
 
@@ -65,6 +66,9 @@ fn home_folder(f: &HomeFolderConfig) -> Value {
     });
     if let (Some(obj), Some(last)) = (item.as_object_mut(), &f.last_active_key) {
         obj.insert("lastActiveKey".into(), json!(last));
+    }
+    if let (Some(obj), Some(gk)) = (item.as_object_mut(), &f.group_key) {
+        obj.insert("groupKey".into(), json!(gk));
     }
     item
 }

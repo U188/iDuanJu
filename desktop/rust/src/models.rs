@@ -133,6 +133,9 @@ pub struct PluginManifest {
     pub capabilities: Vec<String>,
     #[serde(default)]
     pub settings: Option<Vec<PluginSettingSpec>>,
+    /// Optional top-bar auto group: string key or `{key, label?}` object. Invalid values are ignored.
+    #[serde(default)]
+    pub home_group: Option<serde_json::Value>,
     #[serde(default)]
     pub update: Option<PluginUpdateSpec>,
     #[serde(default)]
@@ -141,6 +144,93 @@ pub struct PluginManifest {
 
 fn default_min_ver() -> String {
     "1.0".to_string()
+}
+
+/// Normalize a `homeGroup` key: trimmed lowercase, `[a-z0-9_-]`, ≤32 chars, starts alphanumeric.
+pub fn normalize_home_group_key(raw: &str) -> Option<String> {
+    let key = raw.trim().to_ascii_lowercase();
+    let first_ok = key
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    if !first_ok
+        || key.len() > 32
+        || !key
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    Some(key)
+}
+
+impl PluginManifest {
+    /// Normalized `(key, label)` from the optional `homeGroup` declaration.
+    /// Accepts a bare string key or `{key, label?}`; anything invalid yields `None`
+    /// (the plugin simply stays ungrouped — never a manifest rejection).
+    pub fn home_group_decl(&self) -> Option<(String, Option<String>)> {
+        let v = self.home_group.as_ref()?;
+        let (raw_key, raw_label) = match v {
+            serde_json::Value::String(s) => (s.clone(), None),
+            serde_json::Value::Object(o) => (
+                o.get("key")?.as_str()?.to_string(),
+                o.get("label").and_then(|x| x.as_str()).map(str::to_string),
+            ),
+            _ => return None,
+        };
+        let key = normalize_home_group_key(&raw_key)?;
+        let label = raw_label
+            .map(|s| s.trim().chars().take(20).collect::<String>())
+            .filter(|s| !s.is_empty());
+        Some((key, label))
+    }
+
+    pub fn home_group_key(&self) -> Option<String> {
+        self.home_group_decl().map(|(k, _)| k)
+    }
+}
+
+#[cfg(test)]
+mod home_group_tests {
+    use super::*;
+
+    fn manifest_with(group: serde_json::Value) -> PluginManifest {
+        serde_json::from_value(serde_json::json!({
+            "schema": 1, "id": "com.example.x", "name": "X", "version": "1.0.0",
+            "author": {"name": "t"}, "type": "video", "adult": false,
+            "minAppVersion": "1.0", "entry": "main.js",
+            "permissions": {"http": ["example.com"]},
+            "capabilities": ["detail", "play"],
+            "homeGroup": group,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn home_group_string_and_object_forms() {
+        assert_eq!(manifest_with(serde_json::json!("uhd")).home_group_decl(), Some(("uhd".into(), None)));
+        assert_eq!(
+            manifest_with(serde_json::json!({"key": " Live ", "label": "直播直播直播直播直播直播"})).home_group_decl(),
+            Some(("live".into(), Some("直播".repeat(6))))
+        );
+    }
+
+    #[test]
+    fn home_group_invalid_values_ignored() {
+        for bad in [
+            serde_json::json!(""),
+            serde_json::json!("has space"),
+            serde_json::json!("-leading-dash"),
+            serde_json::json!(42),
+            serde_json::json!({"label": "no key"}),
+            serde_json::json!({"key": 7}),
+            serde_json::json!(["live"]),
+        ] {
+            assert_eq!(manifest_with(bad.clone()).home_group_key(), None, "bad={bad}");
+        }
+        let none_group = manifest_with(serde_json::Value::Null);
+        assert_eq!(none_group.home_group_key(), None);
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1054,6 +1144,9 @@ pub struct HomeFolderConfig {
     pub last_active_key: Option<String>,
     #[serde(default)]
     pub locked: bool,
+    /// Set only for folders auto-created from a plugin's manifest `homeGroup`.
+    #[serde(default)]
+    pub group_key: Option<String>,
 }
 
 fn default_folder_icon() -> String {
@@ -1111,6 +1204,9 @@ pub struct AppSettings {
     pub hidden_home_sources: Vec<String>,
     #[serde(default)]
     pub home_folders: Vec<HomeFolderConfig>,
+    /// Auto-group keys the user dissolved; automatic grouping must not recreate them.
+    #[serde(default)]
+    pub dismissed_home_groups: Vec<String>,
     #[serde(default)]
     pub home_aliases: HashMap<String, String>,
     #[serde(default)]
@@ -1193,6 +1289,7 @@ impl Default for AppSettings {
             home_source_order: Vec::new(),
             hidden_home_sources: Vec::new(),
             home_folders: Vec::new(),
+            dismissed_home_groups: Vec::new(),
             home_aliases: HashMap::new(),
             pinned_search_sources: Vec::new(),
             music_search_history: Vec::new(),

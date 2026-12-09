@@ -312,6 +312,7 @@ impl CoreEngine {
                 let id = str_p("id");
                 let _ = self.novel_clear_cache(Some(&id));
                 let mut s = self.store.write();
+                plugins::leave_home_groups_on_uninstall(&mut s.state.settings, &id);
                 s.state.plugins.retain(|x| x.id != id);
                 s.state.account_profiles.remove(&id);
                 s.state.novel_shelf.retain(|x| x.plugin_id != id);

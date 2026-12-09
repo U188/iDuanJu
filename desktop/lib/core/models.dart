@@ -44,6 +44,8 @@ class InstalledPlugin {
   final List<CategoryDef> cachedCategories;
   final int? lastLatencyMs;
   final String? lastError;
+  final String? homeGroupKey;
+  final String? homeGroupLabel;
 
   const InstalledPlugin({
     required this.id,
@@ -65,6 +67,8 @@ class InstalledPlugin {
     this.cachedCategories = const [],
     this.lastLatencyMs,
     this.lastError,
+    this.homeGroupKey,
+    this.homeGroupLabel,
   });
 
   bool hasCap(String cap) => capabilities.contains(cap);
@@ -79,10 +83,29 @@ class InstalledPlugin {
     return null;
   }
 
+  /// 顶栏自动组声明（manifest `homeGroup`）：字符串 key 或 `{key,label}`；非法值忽略。
+  static (String?, String?) parseHomeGroup(dynamic v) {
+    String? key;
+    String? label;
+    if (v is String) {
+      key = v;
+    } else if (v is Map) {
+      key = v['key']?.toString();
+      label = v['label']?.toString();
+    }
+    final k = (key ?? '').trim().toLowerCase();
+    if (k.isEmpty || k.length > 32 || !RegExp(r'^[a-z0-9][a-z0-9_-]*$').hasMatch(k)) {
+      return (null, null);
+    }
+    final l = (label ?? '').trim();
+    return (k, l.isEmpty ? null : (l.length > 20 ? l.substring(0, 20) : l));
+  }
+
   factory InstalledPlugin.fromJson(Map<String, dynamic> j) {
     final m = (j['manifest'] as Map<String, dynamic>?) ?? const {};
     final auth = (m['author'] as Map<String, dynamic>?) ?? const {};
     final perms = (m['permissions'] as Map<String, dynamic>?) ?? const {};
+    final homeGroup = parseHomeGroup(m['homeGroup']);
     return InstalledPlugin(
       id: (j['id'] ?? m['id'] ?? '').toString(),
       name: (m['name'] ?? j['id'] ?? '').toString(),
@@ -107,6 +130,8 @@ class InstalledPlugin {
           .toList(),
       lastLatencyMs: (j['lastLatencyMs'] as num?)?.toInt(),
       lastError: j['lastError']?.toString(),
+      homeGroupKey: homeGroup.$1,
+      homeGroupLabel: homeGroup.$2,
     );
   }
 
@@ -1182,6 +1207,9 @@ class HomeFolderConfig {
   final String? lastActiveKey;
   final bool locked;
 
+  /// 非空仅当该文件夹由插件 manifest 的 `homeGroup` 自动创建。
+  final String? groupKey;
+
   const HomeFolderConfig({
     required this.id,
     required this.name,
@@ -1189,6 +1217,7 @@ class HomeFolderConfig {
     this.sourceKeys = const [],
     this.lastActiveKey,
     this.locked = false,
+    this.groupKey,
   });
 
   HomeFolderConfig copyWith({
@@ -1198,6 +1227,7 @@ class HomeFolderConfig {
     List<String>? sourceKeys,
     String? lastActiveKey,
     bool? locked,
+    String? groupKey,
   }) =>
       HomeFolderConfig(
         id: id ?? this.id,
@@ -1206,6 +1236,7 @@ class HomeFolderConfig {
         sourceKeys: sourceKeys ?? this.sourceKeys,
         lastActiveKey: lastActiveKey ?? this.lastActiveKey,
         locked: locked ?? this.locked,
+        groupKey: groupKey ?? this.groupKey,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1215,6 +1246,7 @@ class HomeFolderConfig {
         'sourceKeys': sourceKeys,
         'lastActiveKey': lastActiveKey,
         'locked': locked,
+        'groupKey': groupKey,
       };
 
   factory HomeFolderConfig.fromJson(Map<String, dynamic> j) {
@@ -1231,7 +1263,14 @@ class HomeFolderConfig {
       sourceKeys: keys,
       lastActiveKey: (rawLast != null && rawLast.isNotEmpty && keys.contains(rawLast)) ? rawLast : keys.firstOrNull,
       locked: j['locked'] == true,
+      groupKey: _normGroupKey(j['groupKey']),
     );
+  }
+
+  static String? _normGroupKey(dynamic v) {
+    final k = v?.toString().trim().toLowerCase() ?? '';
+    if (k.isEmpty || k.length > 32 || !RegExp(r'^[a-z0-9][a-z0-9_-]*$').hasMatch(k)) return null;
+    return k;
   }
 }
 
@@ -1260,6 +1299,7 @@ class AppSettings {
   final List<String> homeSourceOrder;
   final List<String> hiddenHomeSources;
   final List<HomeFolderConfig> homeFolders;
+  final List<String> dismissedHomeGroups;
   final Map<String, String> homeAliases;
   final List<String> pinnedSearchSources;
   final List<String> musicSearchHistory;
@@ -1294,6 +1334,7 @@ class AppSettings {
     this.homeSourceOrder = const [],
     this.hiddenHomeSources = const [],
     this.homeFolders = const [],
+    this.dismissedHomeGroups = const [],
     this.homeAliases = const {},
     this.pinnedSearchSources = const [],
     this.musicSearchHistory = const [],
@@ -1329,6 +1370,7 @@ class AppSettings {
     List<String>? homeSourceOrder,
     List<String>? hiddenHomeSources,
     List<HomeFolderConfig>? homeFolders,
+    List<String>? dismissedHomeGroups,
     Map<String, String>? homeAliases,
     List<String>? pinnedSearchSources,
     List<String>? musicSearchHistory,
@@ -1363,6 +1405,7 @@ class AppSettings {
         homeSourceOrder: homeSourceOrder ?? this.homeSourceOrder,
         hiddenHomeSources: hiddenHomeSources ?? this.hiddenHomeSources,
         homeFolders: homeFolders ?? this.homeFolders,
+        dismissedHomeGroups: dismissedHomeGroups ?? this.dismissedHomeGroups,
         homeAliases: homeAliases ?? this.homeAliases,
         pinnedSearchSources: pinnedSearchSources ?? this.pinnedSearchSources,
         musicSearchHistory: musicSearchHistory ?? this.musicSearchHistory,
@@ -1398,6 +1441,7 @@ class AppSettings {
         'homeSourceOrder': homeSourceOrder,
         'hiddenHomeSources': hiddenHomeSources,
         'homeFolders': homeFolders.map((e) => e.toJson()).toList(),
+        'dismissedHomeGroups': dismissedHomeGroups,
         'homeAliases': homeAliases,
         'pinnedSearchSources': pinnedSearchSources,
         'musicSearchHistory': musicSearchHistory,
@@ -1450,6 +1494,7 @@ class AppSettings {
             .map((e) => HomeFolderConfig.fromJson(Map<String, dynamic>.from(e)))
             .where((f) => f.id.isNotEmpty && f.sourceKeys.isNotEmpty)
             .toList(),
+        dismissedHomeGroups: ((j['dismissedHomeGroups'] as List?) ?? const []).map((e) => e.toString()).toList(),
         homeAliases: j['homeAliases'] is Map
             ? Map<String, String>.fromEntries(
                 (j['homeAliases'] as Map).entries.map((e) => MapEntry(e.key.toString(), e.value.toString())).where((e) => e.value.trim().isNotEmpty),

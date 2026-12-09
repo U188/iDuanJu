@@ -1,5 +1,5 @@
 use crate::maccms_tvbox::normalize_maccms_api;
-use crate::models::{InstalledPlugin, MacCmsSite, MediaItem, PluginArchive, PluginManifest, PluginSubscription, PluginType};
+use crate::models::{AppSettings, HomeFolderConfig, InstalledPlugin, MacCmsSite, MediaItem, PluginArchive, PluginManifest, PluginSubscription, PluginType};
 use crate::plugin_runtime::{cookie_header_for_url, load_plugin_cookies};
 use crate::proxy::ProxyTicket;
 use crate::security::{is_blocked_private_host, validate_manifest};
@@ -9,6 +9,121 @@ use std::path::PathBuf;
 use url::Url;
 use super::helpers::{str_field, opt_str_field, str_vec};
 use super::CoreEngine;
+
+// ---------- 顶栏自动组（manifest homeGroup） ----------
+
+fn home_group_registry(key: &str, declared: Option<&str>) -> (String, String) {
+    match key {
+        "uhd" => ("4K".into(), "film".into()),
+        "live" => ("直播".into(), "live".into()),
+        "shortdrama" => ("短剧".into(), "bolt".into()),
+        "comic" => ("漫画".into(), "folder".into()),
+        "video" => ("影视".into(), "film".into()),
+        "cms" => ("采集站".into(), "server".into()),
+        _ => (
+            declared.map(str::to_string).unwrap_or_else(|| key.to_string()),
+            "folder".into(),
+        ),
+    }
+}
+
+fn remove_from_auto_folder(settings: &mut AppSettings, plugin_id: &str, key: &str) {
+    if let Some(pos) = settings
+        .home_folders
+        .iter()
+        .position(|f| f.group_key.as_deref() == Some(key))
+    {
+        let folder = &mut settings.home_folders[pos];
+        folder.source_keys.retain(|k| k != plugin_id);
+        if folder.source_keys.is_empty() {
+            let gone = settings.home_folders.remove(pos);
+            let tok = format!("folder:{}", gone.id);
+            settings.home_source_order.retain(|t| t != &tok);
+        }
+    }
+}
+
+/// 安装/更新后把插件放入其声明的顶栏自动组；无声明时仅在改组时做迁出。不做每启动纠偏，
+/// 因此用户手动移出、改名、排序都不会被下一次安装逻辑覆盖。
+pub(crate) fn apply_home_group_on_install(
+    settings: &mut AppSettings,
+    prev: Option<&PluginManifest>,
+    new_manifest: &PluginManifest,
+    plugin_id: &str,
+) {
+    let old_key = prev.and_then(|m| m.home_group_key());
+    let new_decl = new_manifest.home_group_decl();
+    let new_key = new_decl.as_ref().map(|(k, _)| k.clone());
+    if prev.is_some() && old_key == new_key {
+        return;
+    }
+    if let Some(old) = &old_key {
+        if Some(old) != new_key.as_ref() {
+            remove_from_auto_folder(settings, plugin_id, old);
+        }
+    }
+    let Some((key, label)) = new_decl else { return };
+    if settings.dismissed_home_groups.iter().any(|k| k == &key) {
+        return;
+    }
+    // 已在任意（手工）文件夹中时不抢：用户归属优先于自动组。
+    if settings
+        .home_folders
+        .iter()
+        .any(|f| f.source_keys.iter().any(|k| k == plugin_id))
+    {
+        return;
+    }
+    if let Some(folder) = settings
+        .home_folders
+        .iter_mut()
+        .find(|f| f.group_key.as_deref() == Some(key.as_str()))
+    {
+        if !folder.source_keys.iter().any(|k| k == plugin_id) {
+            folder.source_keys.push(plugin_id.to_string());
+        }
+    } else {
+        let (name, icon) = home_group_registry(&key, label.as_deref());
+        let fid = format!("f_grp_{key}");
+        settings.home_folders.push(HomeFolderConfig {
+            id: fid.clone(),
+            name,
+            icon,
+            source_keys: vec![plugin_id.to_string()],
+            last_active_key: Some(plugin_id.to_string()),
+            locked: false,
+            group_key: Some(key.clone()),
+        });
+        let tok = format!("folder:{fid}");
+        if !settings.home_source_order.iter().any(|t| t == &tok) {
+            settings.home_source_order.push(tok);
+        }
+    }
+    settings.hidden_home_sources.retain(|k| k != plugin_id);
+}
+
+pub(crate) fn leave_home_groups_on_uninstall(settings: &mut AppSettings, plugin_id: &str) {
+    let mut removed_tokens: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < settings.home_folders.len() {
+        let (empty, fid) = {
+            let f = &mut settings.home_folders[i];
+            f.source_keys.retain(|k| k != plugin_id);
+            (f.source_keys.is_empty(), f.id.clone())
+        };
+        if empty {
+            settings.home_folders.remove(i);
+            removed_tokens.push(format!("folder:{fid}"));
+        } else {
+            i += 1;
+        }
+    }
+    if !removed_tokens.is_empty() {
+        settings
+            .home_source_order
+            .retain(|t| !removed_tokens.iter().any(|r| r == t));
+    }
+}
 
 impl CoreEngine {
     // ==================== Image Proxy Helper ====================
@@ -211,6 +326,13 @@ impl CoreEngine {
         };
         s.state.plugins.retain(|p| p.id != id);
         s.state.plugins.push(installed.clone());
+        let prev_manifest = prev.as_ref().map(|p| p.manifest.clone());
+        apply_home_group_on_install(
+            &mut s.state.settings,
+            prev_manifest.as_ref(),
+            &installed.manifest,
+            &id,
+        );
         s.save().map_err(|e| ("E_INTERNAL".into(), e))?;
         self.push_log(
             &id,
@@ -365,5 +487,99 @@ impl CoreEngine {
         let script = s.read_plugin_entry(&pl).map_err(|e| ("E_IO".into(), e))?;
         let dir = s.plugin_dir(&pl.id);
         Ok((pl, script, dir))
+    }
+}
+
+#[cfg(test)]
+mod home_group_apply_tests {
+    use super::*;
+
+    fn manifest(group: Option<Value>) -> PluginManifest {
+        let mut v = serde_json::json!({
+            "schema": 1, "id": "com.example.x", "name": "X", "version": "1.0.0",
+            "author": {"name": "t"}, "type": "live", "adult": false,
+            "minAppVersion": "1.0", "entry": "main.js",
+            "permissions": {"http": ["example.com"]},
+            "capabilities": ["play"],
+        });
+        if let Some(g) = group {
+            v["homeGroup"] = g;
+        }
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn fresh_install_creates_deterministic_group_and_uninstall_cleans() {
+        let mut settings = AppSettings::default();
+        settings.hidden_home_sources = vec!["p1".into()];
+        let m = manifest(Some(json!({"key": "live", "label": "直播"})));
+        apply_home_group_on_install(&mut settings, None, &m, "p1");
+        assert_eq!(settings.home_folders.len(), 1);
+        let f = &settings.home_folders[0];
+        assert_eq!(f.id, "f_grp_live");
+        assert_eq!(f.name, "直播");
+        assert_eq!(f.group_key.as_deref(), Some("live"));
+        assert_eq!(f.source_keys, vec!["p1".to_string()]);
+        assert!(settings.home_source_order.contains(&"folder:f_grp_live".to_string()));
+        assert!(settings.hidden_home_sources.is_empty());
+        // 第二个同组插件进入同一组。
+        apply_home_group_on_install(&mut settings, None, &m, "p2");
+        assert_eq!(settings.home_folders.len(), 1);
+        assert_eq!(settings.home_folders[0].source_keys.len(), 2);
+        // 卸载清理：组变空被删除、order token 清理。
+        leave_home_groups_on_uninstall(&mut settings, "p1");
+        assert_eq!(settings.home_folders[0].source_keys, vec!["p2".to_string()]);
+        leave_home_groups_on_uninstall(&mut settings, "p2");
+        assert!(settings.home_folders.is_empty());
+        assert!(settings.home_source_order.iter().all(|t| t != "folder:f_grp_live"));
+    }
+
+    #[test]
+    fn dismissed_and_manual_folder_win_over_auto_group() {
+        let mut settings = AppSettings::default();
+        settings.dismissed_home_groups = vec!["live".into()];
+        let m = manifest(Some(json!("live")));
+        apply_home_group_on_install(&mut settings, None, &m, "p1");
+        assert!(settings.home_folders.is_empty());
+        settings.dismissed_home_groups.clear();
+        settings.home_folders.push(HomeFolderConfig {
+            id: "f_manual".into(),
+            name: "我的".into(),
+            icon: "folder".into(),
+            source_keys: vec!["p1".into()],
+            last_active_key: Some("p1".into()),
+            locked: false,
+            group_key: None,
+        });
+        apply_home_group_on_install(&mut settings, None, &m, "p1");
+        assert_eq!(settings.home_folders.len(), 1);
+        assert_eq!(settings.home_folders[0].id, "f_manual");
+    }
+
+    #[test]
+    fn update_changing_group_migrates_and_same_key_is_noop() {
+        let mut settings = AppSettings::default();
+        let v1 = manifest(Some(json!("live")));
+        apply_home_group_on_install(&mut settings, None, &v1, "p1");
+        // 同 key 更新：用户手动移出后不应被拉回。
+        settings.home_folders[0].source_keys.clear();
+        apply_home_group_on_install(&mut settings, Some(&v1), &v1, "p1");
+        assert!(settings.home_folders[0].source_keys.is_empty());
+        // 改组：从旧自动组迁到新组。
+        let v2 = manifest(Some(json!({"key": "uhd", "label": "4K"})));
+        settings.home_folders[0].source_keys.push("p1".into());
+        apply_home_group_on_install(&mut settings, Some(&v1), &v2, "p1");
+        assert!(settings
+            .home_folders
+            .iter()
+            .any(|f| f.group_key.as_deref() == Some("uhd") && f.source_keys == vec!["p1".to_string()]));
+        assert!(settings
+            .home_folders
+            .iter()
+            .all(|f| f.group_key.as_deref() != Some("live")));
+        // 无声明插件：不建组。
+        let plain = manifest(None);
+        apply_home_group_on_install(&mut settings, None, &plain, "p9");
+        assert!(settings.home_folders.iter().all(|f| !f.source_keys.iter().any(|k| k == "p9")));
     }
 }

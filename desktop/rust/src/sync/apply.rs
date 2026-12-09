@@ -83,6 +83,7 @@ fn set_setting(settings: &mut AppSettings, key: &str, value: Option<&Value>) {
         "adultUnlocked" => settings.show_adult = flag,
         "homeOrder" => settings.home_source_order = string_list(value, keep_as_is),
         "homeHidden" => settings.hidden_home_sources = string_list(value, keep_as_is),
+        "dismissedHomeGroups" => settings.dismissed_home_groups = string_list(value, keep_as_is),
         "homeAliases" => settings.home_aliases = home_aliases(value),
         "pinnedSearchSources" => settings.pinned_search_sources = string_list(value, strip_search_prefix),
         _ => {}
@@ -176,5 +177,6 @@ fn home_folder(id: &str, f: &Fields) -> HomeFolderConfig {
         source_keys: string_list(f.get("sourceKeys"), strip_home_prefix),
         last_active_key: text(f, "lastActiveKey").map(|k| strip_home_prefix(&k)).filter(|k| !k.is_empty()),
         locked: flag(f, "locked", false),
+        group_key: text(f, "groupKey").and_then(|k| crate::models::normalize_home_group_key(&k)),
     }
 }

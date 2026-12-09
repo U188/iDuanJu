@@ -464,11 +464,17 @@ extension AppControllerSourcesExt on AppController {
         if (!nextHidden.contains(k)) nextHidden.add(k);
       }
     }
+    // 解散自动组（homeGroup）时记住组名，之后同组新插件安装不再自动重建该组。
+    final gk = target.groupKey;
+    final nextDismissed = (gk != null && !settings.dismissedHomeGroups.contains(gk))
+        ? [...settings.dismissedHomeGroups, gk]
+        : settings.dismissedHomeGroups;
     await updateSettings(
       settings.copyWith(
         homeFolders: nextFolders,
         homeSourceOrder: nextOrder,
         hiddenHomeSources: nextHidden,
+        dismissedHomeGroups: nextDismissed,
       ),
     );
   }
