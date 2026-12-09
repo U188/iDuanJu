@@ -105,11 +105,13 @@ enum AppBackup {
             var sourceKeys: [String]
             var lastActiveKey: String? = nil
             var locked: Bool? = nil
+            var groupKey: String? = nil
         }
         struct HomePrefs: Codable {
             var homeOrder: [String]? = nil
             var homeHidden: [String]? = nil
             var homeFolders: [HomeFolderItem]? = nil
+            var dismissedHomeGroups: [String]? = nil
             var homeAliases: [String: String]? = nil
             var pinnedSearchSources: [String]? = nil
             var showChannelsTab: Bool? = nil
@@ -1276,8 +1278,9 @@ enum AppBackup {
             homeOrder: gate.homeOrder,
             homeHidden: gate.homeHidden.sorted(),
             homeFolders: gate.homeFolders.isEmpty ? nil : gate.homeFolders.map {
-                PortableData.HomeFolderItem(id: $0.id, name: $0.name, icon: $0.icon, sourceKeys: $0.sourceKeys, lastActiveKey: $0.lastActiveKey, locked: $0.locked)
+                PortableData.HomeFolderItem(id: $0.id, name: $0.name, icon: $0.icon, sourceKeys: $0.sourceKeys, lastActiveKey: $0.lastActiveKey, locked: $0.locked, groupKey: $0.groupKey)
             },
+            dismissedHomeGroups: gate.dismissedHomeGroups,
             homeAliases: gate.homeAliases,
             pinnedSearchSources: gate.pinnedSearchSources,
             showChannelsTab: gate.showChannelsTab,
@@ -1753,6 +1756,12 @@ enum AppBackup {
             if let incOrder = hp.homeOrder {
                 writeFoundationDefaultIfChanged(incOrder, current: gate.homeOrder, key: "stv.home.sourceOrder", into: d)
             }
+            if let incDismissed = hp.dismissedHomeGroups {
+                let cleaned = incDismissed.compactMap { PluginManifest.normalizeHomeGroupKey($0) }
+                if cleaned != gate.dismissedHomeGroups || (d.object(forKey: "stv.home.dismissedGroups") != nil && (d.stringArray(forKey: "stv.home.dismissedGroups") ?? []) != cleaned) {
+                    d.set(cleaned, forKey: "stv.home.dismissedGroups")
+                }
+            }
             if let incHidden = hp.homeHidden {
                 let normalized = incHidden.map(SourceGate.normalizeHomeKey)
                 if Set(normalized) != gate.homeHidden || (d.object(forKey: "stv.home.hiddenSources") != nil && (d.stringArray(forKey: "stv.home.hiddenSources") ?? []) != normalized) {
@@ -1767,7 +1776,8 @@ enum AppBackup {
                         icon: $0.icon ?? "folder",
                         sourceKeys: $0.sourceKeys.map(SourceGate.normalizeHomeKey),
                         lastActiveKey: $0.lastActiveKey.map(SourceGate.normalizeHomeKey),
-                        locked: $0.locked ?? false
+                        locked: $0.locked ?? false,
+                        groupKey: $0.groupKey.flatMap(PluginManifest.normalizeHomeGroupKey)
                     )
                 }
                 writeJSONDefaultIfChanged(mapped, current: gate.homeFolders, key: "stv.home.folders", into: d)

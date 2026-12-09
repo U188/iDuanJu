@@ -9,6 +9,8 @@ struct HomeFolder: Codable, Hashable, Identifiable {
     var sourceKeys: [String]
     var lastActiveKey: String? = nil
     var locked: Bool = false
+    /// Non-nil only for folders auto-created from a plugin manifest `homeGroup`.
+    var groupKey: String? = nil
 }
 
 /// Which extra sources are visible. Adult long-video sites are OFF by default and only appear after
@@ -33,6 +35,8 @@ final class SourceGate: ObservableObject {
     @Published private(set) var homeHidden: Set<String>
     /// Telegram-style custom folders on the Home top tab bar.
     @Published private(set) var homeFolders: [HomeFolder] = []
+    /// Auto-group keys the user dissolved; automatic grouping must not recreate them.
+    @Published private(set) var dismissedHomeGroups: [String] = []
     /// User-defined short aliases for Home / Search source labels (`HomeSource.key -> alias`).
     @Published private(set) var homeAliases: [String: String] = [:]
     /// Starred source keys (`DramaSource.rawValue`) pinned to the front of Search source strip.
@@ -55,6 +59,7 @@ final class SourceGate: ObservableObject {
     private static let homeOrderKey = "stv.home.sourceOrder"
     private static let homeHiddenKey = "stv.home.hiddenSources"
     private static let homeFoldersKey = "stv.home.folders"
+    private static let dismissedHomeGroupsKey = "stv.home.dismissedGroups"
     private static let homeAliasesKey = "stv.home.sourceAliases"
     private static let pinnedSearchKey = "stv.search.pinnedSources"
     nonisolated private static let aliasLock = NSLock()
@@ -78,6 +83,7 @@ final class SourceGate: ObservableObject {
         homeOrder = d.stringArray(forKey: Self.homeOrderKey) ?? []
         homeHidden = Set(d.stringArray(forKey: Self.homeHiddenKey) ?? [])
         homeFolders = Self.decodeFolders(from: d.data(forKey: Self.homeFoldersKey))
+        dismissedHomeGroups = d.stringArray(forKey: Self.dismissedHomeGroupsKey) ?? []
         let loadedAliases = (d.dictionary(forKey: Self.homeAliasesKey) as? [String: String]) ?? [:]
         homeAliases = loadedAliases
         Self.updateAliasSnap(loadedAliases)
@@ -172,6 +178,7 @@ final class SourceGate: ObservableObject {
         homeOrder = d.stringArray(forKey: Self.homeOrderKey) ?? []
         homeHidden = Set(d.stringArray(forKey: Self.homeHiddenKey) ?? [])
         homeFolders = Self.decodeFolders(from: d.data(forKey: Self.homeFoldersKey))
+        dismissedHomeGroups = d.stringArray(forKey: Self.dismissedHomeGroupsKey) ?? []
         let loadedAliases = (d.dictionary(forKey: Self.homeAliasesKey) as? [String: String]) ?? [:]
         homeAliases = loadedAliases
         Self.updateAliasSnap(loadedAliases)
@@ -360,6 +367,65 @@ final class SourceGate: ObservableObject {
         return folder
     }
 
+    private func autoGroupRegistry(_ key: String, _ declared: String?) -> (name: String, icon: String) {
+        switch key {
+        case "uhd": return ("4K", "film")
+        case "live": return ("直播", "tv")
+        case "shortdrama": return ("短剧", "bolt")
+        case "comic": return ("漫画", "folder")
+        case "video": return ("影视", "film")
+        case "cms": return ("采集站", "server")
+        default:
+            let label = declared?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (label?.isEmpty == false ? label! : key, "folder")
+        }
+    }
+
+    /// 顶栏自动组（与桌面同一规则）：仅首次安装加入、更新改组时迁移，不做启动纠偏。
+    func applyAutoHomeGroup(prevKey: String?, newKey: String?, declaredLabel: String?, pluginId: String) {
+        if let prevKey, prevKey == newKey { return }
+        let norm = Self.normalizeHomeKey(pluginId)
+        var folders = homeFolders
+        var order = homeOrder
+        var dirty = false
+        func persist() {
+            homeFolders = folders
+            saveFolders()
+            homeOrder = order
+            d.set(order, forKey: Self.homeOrderKey)
+        }
+        if let prevKey, prevKey != newKey,
+           let idx = folders.firstIndex(where: { $0.groupKey == prevKey }),
+           folders[idx].sourceKeys.contains(norm) {
+            var f = folders[idx]
+            f.sourceKeys.removeAll { $0 == norm }
+            if f.sourceKeys.isEmpty {
+                folders.remove(at: idx)
+                order.removeAll { $0 == "folder:\(f.id)" }
+            } else {
+                if let last = f.lastActiveKey, !f.sourceKeys.contains(last) { f.lastActiveKey = f.sourceKeys.first }
+                folders[idx] = f
+            }
+            dirty = true
+        }
+        guard let newKey else { if dirty { persist() }; return }
+        if dismissedHomeGroups.contains(newKey) { if dirty { persist() }; return }
+        if folders.contains(where: { $0.sourceKeys.contains(norm) }) { if dirty { persist() }; return }
+        if let idx = folders.firstIndex(where: { $0.groupKey == newKey }) {
+            if !folders[idx].sourceKeys.contains(norm) { folders[idx].sourceKeys.append(norm) }
+        } else {
+            let reg = autoGroupRegistry(newKey, declaredLabel)
+            let fid = "f_grp_\(newKey)"
+            folders.append(HomeFolder(id: fid, name: reg.name, icon: reg.icon, sourceKeys: [norm], lastActiveKey: norm, locked: false, groupKey: newKey))
+            let tok = "folder:\(fid)"
+            if !order.contains(tok) { order.append(tok) }
+        }
+        persist()
+        homeHidden.remove(norm)
+        d.set(homeHidden.sorted(), forKey: Self.homeHiddenKey)
+        revision += 1
+    }
+
     func updateFolder(_ updated: HomeFolder) {
         guard let idx = homeFolders.firstIndex(where: { $0.id == updated.id }) else { return }
         let normKeys = Array(NSOrderedSet(array: updated.sourceKeys.map(Self.normalizeHomeKey))) as? [String] ?? []
@@ -433,6 +499,11 @@ final class SourceGate: ObservableObject {
 
     func dissolveFolder(_ folderID: String, foldMembers: Bool = false) {
         guard let idx = homeFolders.firstIndex(where: { $0.id == folderID }) else { return }
+        // 解散自动组时记住组名，之后同组新插件安装不再自动重建。
+        if let gk = homeFolders[idx].groupKey, !dismissedHomeGroups.contains(gk) {
+            dismissedHomeGroups.append(gk)
+            d.set(dismissedHomeGroups, forKey: Self.dismissedHomeGroupsKey)
+        }
         let members = homeFolders[idx].sourceKeys
         homeFolders.remove(at: idx)
         unlockedFolderIDs.remove(folderID)

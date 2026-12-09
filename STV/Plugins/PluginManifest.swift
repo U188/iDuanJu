@@ -72,6 +72,31 @@ struct PluginManifest: Codable, Hashable {
         }
     }
 
+    /// Optional top-bar auto group: bare string key or `{key, label?}` object.
+    struct HomeGroup: Codable, Hashable {
+        var key: String
+        var label: String?
+
+        init(key: String, label: String? = nil) {
+            self.key = key; self.label = label
+        }
+        init(from decoder: Decoder) throws {
+            if let single = try? decoder.singleValueContainer(), let str = try? single.decode(String.self) {
+                key = str; label = nil
+                return
+            }
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            key = try c.decode(String.self, forKey: .key)
+            label = try c.decodeIfPresent(String.self, forKey: .label)
+        }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(key, forKey: .key)
+            try c.encodeIfPresent(label, forKey: .label)
+        }
+        enum CodingKeys: String, CodingKey { case key, label }
+    }
+
     var schema: Int
     var id: String
     var name: String
@@ -90,6 +115,7 @@ struct PluginManifest: Codable, Hashable {
     var settings: [Setting]?
     var update: Update?
     var integrity: Integrity?
+    var homeGroup: HomeGroup?
 
     var httpDomains: [String] { permissions.http }
     var mediaDomains: [String] { permissions.media ?? permissions.http }
@@ -97,6 +123,20 @@ struct PluginManifest: Codable, Hashable {
     var allowsStorage: Bool { permissions.storage ?? false }
     var allowsLogin: Bool { permissions.login ?? false }
     var cookieShareRules: [Permissions.CookieShareRule] { permissions.cookieShare ?? [] }
+
+    /// Normalized `homeGroup` key (trimmed lowercase, `[a-z0-9_-]`, ≤32 chars); nil when absent/invalid.
+    var homeGroupKey: String? { homeGroup.flatMap { Self.normalizeHomeGroupKey($0.key) } }
+    var homeGroupLabel: String? {
+        guard let raw = homeGroup?.label?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        return String(raw.prefix(20))
+    }
+
+    static func normalizeHomeGroupKey(_ raw: String) -> String? {
+        let k = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !k.isEmpty, k.count <= 32,
+              k.range(of: #"^[a-z0-9][a-z0-9_-]*$"#, options: .regularExpression) != nil else { return nil }
+        return k
+    }
 
     static func decode(_ data: Data) throws -> PluginManifest {
         if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let c = o["compat"] as? String, c != "idj1" {

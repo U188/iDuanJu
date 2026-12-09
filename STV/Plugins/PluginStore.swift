@@ -213,6 +213,13 @@ final class PluginStore: ObservableObject {
         plugins.removeAll { $0.id == rec.id }
         plugins.append(rec)
         save()
+        // 顶栏自动组：首次安装加入声明的 homeGroup、更新改组时迁移。
+        SourceGate.shared.applyAutoHomeGroup(
+            prevKey: p.existing?.manifest.homeGroupKey,
+            newKey: rec.manifest.homeGroupKey,
+            declaredLabel: rec.manifest.homeGroupLabel,
+            pluginId: rec.id
+        )
         PluginRuntime.unload(rec.id)
         BoardCache.shared.invalidate(pluginID: rec.id)
         Catalog.invalidate(pluginID: rec.id)
@@ -228,6 +235,7 @@ final class PluginStore: ObservableObject {
         Task { await PluginCF.removeStore(id) }
         plugins.removeAll { $0.id == id }
         save()
+        SourceGate.shared.removeSourceFromFolder(id)
         BoardCache.shared.invalidate(pluginID: id)
         Catalog.invalidate(pluginID: id)
         ActorRankStore.shared.invalidate()
@@ -274,6 +282,7 @@ final class PluginStore: ObservableObject {
         }
         plugins.removeAll { ids.contains($0.id) }
         save()
+        for rid in ids { SourceGate.shared.removeSourceFromFolder(rid) }
         ActorRankStore.shared.invalidate()
     }
 

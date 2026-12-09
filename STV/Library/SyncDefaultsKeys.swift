@@ -37,6 +37,7 @@ enum SyncDefaultsKeys {
     static let homePrefsKeys: [String: String] = [
         "homeOrder": "stv.home.sourceOrder",
         "homeHidden": "stv.home.hiddenSources",
+        "dismissedHomeGroups": "stv.home.dismissedGroups",
         "homeAliases": "stv.home.sourceAliases",
         "pinnedSearchSources": "stv.search.pinnedSources",
         "showChannelsTab": "stv.home.showChannels",
