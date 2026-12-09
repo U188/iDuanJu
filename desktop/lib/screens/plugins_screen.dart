@@ -315,7 +315,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
                         focused: true,
                         height: 30,
                         padding: const EdgeInsets.symmetric(horizontal: 11),
-                        onPressed: () => ctrl.syncAccount(pl.id),
+                        onPressed: () => ctrl.syncAccount(pl.id, force: true),
                       ),
                       const SizedBox(width: 6),
                       YMAsyncButton(

@@ -53,7 +53,8 @@ extension AppControllerPluginsExt on AppController {
     }
   }
 
-  Future<void> syncAccount(String pluginId) async {
+  /// [force] 为 true 表示用户手动触发：显示结果提示。自动同步（登录后）静默执行，只写日志。
+  Future<void> syncAccount(String pluginId, {bool force = false}) async {
     if (core == null) return;
     try {
       final res = await core!.invoke('plugin.account_sync', {
@@ -64,6 +65,7 @@ extension AppControllerPluginsExt on AppController {
         musicHubLoaded = false;
         unawaited(ensureMusicHubLoaded(force: true));
       }
+      if (!force) return;
       final note = (res['note'] ?? '').toString();
       showToast(
         note.isNotEmpty
@@ -71,7 +73,11 @@ extension AppControllerPluginsExt on AppController {
             : '云端同步完成：历史 ${res['historySynced'] ?? 0} 条 · 收藏 ${res['favoritesSynced'] ?? 0} 条',
       );
     } catch (e) {
-      showToast('账号同步失败：$e');
+      if (force) {
+        showToast('账号同步失败：$e');
+      } else {
+        debugPrint('自动账号同步失败（$pluginId）：$e');
+      }
     }
   }
 

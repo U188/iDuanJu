@@ -509,7 +509,7 @@ class _MusicScreenState extends State<MusicScreen> {
                   height: 30,
                   onPressed: () async {
                     for (final s in loggedSources) {
-                      await ctrl.syncAccount(s.id);
+                      await ctrl.syncAccount(s.id, force: true);
                     }
                   },
                 ),
@@ -935,7 +935,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       icon: Icons.sync_rounded,
                       height: 30,
                       focused: true,
-                      onPressed: () => ctrl.syncAccount(s.id),
+                      onPressed: () => ctrl.syncAccount(s.id, force: true),
                     ),
                     const SizedBox(width: 8),
                     YMAsyncButton(
