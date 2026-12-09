@@ -269,7 +269,7 @@ internal class PlayerPip(private val ctx: Context, private val activity: Activit
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun params(): PictureInPictureParams {
-        val vs = session.player.videoSize
+        val vs = session.active.videoSize
         val portrait = isPortraitMedia(session)
         val w = if (vs.width > 0 && vs.height > 0) vs.width else if (portrait) 9 else 16
         val h = if (vs.width > 0 && vs.height > 0) vs.height else if (portrait) 16 else 9
@@ -279,7 +279,7 @@ internal class PlayerPip(private val ctx: Context, private val activity: Activit
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         fun action(code: Int, name: String, icon: Int, title: String) = RemoteAction(Icon.createWithResource(ctx, icon), title, title,
             PendingIntent.getBroadcast(ctx, code, Intent(name).setPackage(ctx.packageName), flags))
-        val playing = session.player.isPlaying
+        val playing = session.active.isPlaying
         val actions = mutableListOf(action(1001, ACTION_PIP_PLAY_PAUSE, if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "暂停" else "播放"))
         if (session.hasNext) actions.add(action(1002, ACTION_PIP_NEXT, android.R.drawable.ic_media_next, if (session.channelList) "下一个频道" else "下一集"))
         return PictureInPictureParams.Builder().setAspectRatio(safe).setActions(actions).build()
@@ -298,7 +298,7 @@ internal class PlayerPip(private val ctx: Context, private val activity: Activit
             }
             val filter = IntentFilter().apply { addAction(ACTION_PIP_PLAY_PAUSE); addAction(ACTION_PIP_NEXT) }
             ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            val leave: () -> Unit = { if (session.player.isPlaying) enter() }
+            val leave: () -> Unit = { if (session.active.isPlaying) enter() }
             PipHost.onUserLeaveHint = leave
             onDispose {
                 // the next player may have taken over already
@@ -345,7 +345,7 @@ internal fun PlayerMediaSessionEffects(session: PlayerSession, ctx: Context, lab
     val speed = if (session.holding) 2f else if (session.live) 1f else session.speed
     LaunchedEffect(media, session.playing, session.epIndex, session.hasPrev, session.hasNext, speed, session.seekTick) {
         if (session.detail != null) {
-            val pos = runCatching { session.player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+            val pos = runCatching { session.active.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
             media.updatePlaybackState(session.playing, pos, speed, session.hasPrev, session.hasNext)
         }
     }

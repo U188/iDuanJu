@@ -88,7 +88,5 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
-        <!-- MPV player (GPL-3.0 libmpv); started by PlayerSession for native DV P5 devices or 实验性 MPV 播放器 opt-in -->
-        <activity android:name=".ui.player.MpvPlayerActivity" android:exported="false" android:launchMode="singleTask" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
     </application>
 </manifest>

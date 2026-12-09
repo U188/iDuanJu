@@ -148,6 +148,10 @@ class PlayerSession internal constructor(
     val queued = queue != null
     private var queue: VideoQueueSession? = queue
     val player: ExoPlayer = queue?.player ?: PlayerFactory.create(ctx).also { it.playWhenReady = true }
+    /** Non-null while this session plays through libmpv; Compose state so PlayerView rebinds its surface. */
+    private var mpvPlayer by mutableStateOf<MpvMediaPlayer?>(null)
+    /** The player the UI, clock and controls talk to: MPV when routed there, otherwise Exo. */
+    val active: Player get() = mpvPlayer ?: player
     val clock = PlaybackClock()
     val seekExtractor = SeekPreviewExtractor()
 
@@ -297,9 +301,9 @@ class PlayerSession internal constructor(
                 stallJob?.cancel()
                 if (mediaReady) {
                     clock.updateFromPlayer(
-                        rawPosMs = player.currentPosition,
-                        rawDurMs = player.duration,
-                        rawBufferedMs = player.bufferedPosition,
+                        rawPosMs = active.currentPosition,
+                        rawDurMs = active.duration,
+                        rawBufferedMs = active.bufferedPosition,
                         live = live,
                         buffering = false,
                     )
@@ -324,11 +328,11 @@ class PlayerSession internal constructor(
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (mediaReady) {
                 clock.updateFromPlayer(
-                    rawPosMs = player.currentPosition,
-                    rawDurMs = player.duration,
-                    rawBufferedMs = player.bufferedPosition,
+                    rawPosMs = active.currentPosition,
+                    rawDurMs = active.duration,
+                    rawBufferedMs = active.bufferedPosition,
                     live = live,
-                    buffering = player.playbackState == Player.STATE_BUFFERING,
+                    buffering = active.playbackState == Player.STATE_BUFFERING,
                 )
             }
             if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) seekTick++
@@ -346,7 +350,7 @@ class PlayerSession internal constructor(
         current = this
         com.iduanju.jiebudiao.music.AppAudioArbiter.videoHooks = object : com.iduanju.jiebudiao.music.AppAudioArbiter.VideoHooks {
             override fun pauseForMusicTakeover() {
-                player.playWhenReady = false
+                active.playWhenReady = false
             }
         }
         com.iduanju.jiebudiao.music.AppAudioArbiter.claim(com.iduanju.jiebudiao.music.AppAudioArbiter.Owner.VIDEO)
@@ -362,9 +366,8 @@ class PlayerSession internal constructor(
     }
 
     internal fun release() {
-        if (mpvToken == 0L) recordProgress(force = true)
-        mpvToken = 0L
-        MpvProgressBus.sink = null
+        recordProgress(force = true)
+        dropMpv()
         listOf(loadJob, watchJob, stallJob, prefetchJob, streamsJob, pollJob, completedJob).forEach { it?.cancel() }
         player.removeListener(listener)
         seekExtractor.release()
@@ -613,7 +616,7 @@ class PlayerSession internal constructor(
         clock.reset()
         seekExtractor.setSource(null)
         // Pause instead of stop(): the decoder stays allocated and is reused for the next media.
-        player.pause()
+        active.pause()
         val startAt = if (channelList) positionMs?.takeIf { !live } ?: 0L else positionMs ?: resumeFor(epIndex)
         startedAt = startAt
         loadJob = scope.launch {
@@ -675,6 +678,7 @@ class PlayerSession internal constructor(
     private fun play(ep: HGEpisode, p: Playable, startAt: Long) {
         if (BuildConfig.DEBUG && mpvLane(p, startAt)) return
         if (mpvRoute(p, startAt)) return
+        dropMpv()
         playable = p
         quality = p.quality
         status = ""
@@ -685,32 +689,41 @@ class PlayerSession internal constructor(
         val source = PlayerSources.create(ctx, p)
         if (startAt > 0L) player.setMediaSource(source, startAt) else player.setMediaSource(source)
         mediaReady = true
-        player.setPlaybackSpeed(if (live) 1f else if (holding || holdLocked) holdSpeed else speed)
+        active.setPlaybackSpeed(if (live) 1f else if (holding || holdLocked) holdSpeed else speed)
         beforePrepare()
-        player.prepare()
-        if (inForeground()) player.play() else player.playWhenReady = false
+        active.prepare()
+        if (inForeground()) active.play() else active.playWhenReady = false
         watchFirstFrame()
         prefetch(ep)
         if (channelList) recordProgress(force = true)
     }
 
-    private var mpvToken = 0L
 
     /** MPV player: native DV P5 devices automatically, others only with 实验性 MPV 播放器 enabled. Exo state is left untouched. */
     private fun mpvRoute(p: Playable, startAt: Long): Boolean {
         if (live || queued || channelList || fixture || p.uri.startsWith("$CENC_SCHEME://")) return false
-        if (!runCatching { MpvPlayerActivity.eligible(IdjApp.instance.settings.experimentalMpv) }.getOrDefault(false)) return false
+        if (!runCatching { MpvMediaPlayer.eligible(IdjApp.instance.settings.experimentalMpv) }.getOrDefault(false)) return false
         playable = p
         quality = p.quality
+        status = ""
+        loadedAt = System.currentTimeMillis()
         player.stop()
-        val token = System.nanoTime().also { mpvToken = it }
-        val main = android.os.Handler(android.os.Looper.getMainLooper())
-        MpvProgressBus.sink = { t, pos, dur, _ ->
-            if (t == token) main.post { if (mpvToken == token) recordProgress(force = true, extPos = pos, extDur = dur) }
-        }
+        val m = mpvPlayer ?: MpvMediaPlayer(ctx).also { it.addListener(listener); mpvPlayer = it }
         android.util.Log.i("IDJ-MPV", "route quality=${p.quality} startAt=$startAt")
-        MpvPlayerActivity.launch(ctx, p.uri, p.headers, startAt, token)
+        m.playWhenReady = inForeground()
+        m.setPlaybackSpeed(if (holding || holdLocked) holdSpeed else speed)
+        m.load(p.uri, p.headers, startAt)
+        mediaReady = true
+        watchFirstFrame()
         return true
+    }
+
+    /** Back to Exo (next play goes through Exo, or the session ends): one player at a time. */
+    private fun dropMpv() {
+        val m = mpvPlayer ?: return
+        mpvPlayer = null
+        m.removeListener(listener)
+        m.release()
     }
 
     /** MPV spike (debug only): debug.idj.mpvlane=1 hands the resolved address to the debug MpvLaneActivity. */
@@ -718,7 +731,7 @@ class PlayerSession internal constructor(
         if (android.os.Build.VERSION.SDK_INT < 25 || p.uri.startsWith("$CENC_SCHEME://")) return false
         val c = Class.forName("com.iduanju.jiebudiao.debug.MpvLaneActivity")
         if (c.getMethod("sysprop", String::class.java).invoke(null, "debug.idj.mpvlane") != "1") return false
-        player.stop()
+        active.stop()
         android.util.Log.i("IDJ-MPV", "lane quality=${p.quality} codec=${p.codec} streams=${streams.map { "${it.quality}/${it.codec}" }}")
         c.getMethod("launch", Context::class.java, String::class.java, Map::class.java, Long::class.javaPrimitiveType)
             .invoke(null, ctx, p.uri, p.headers, startAt) as Boolean
@@ -736,7 +749,7 @@ class PlayerSession internal constructor(
         mediaReady = true
         beforePrepare()
         status = ""
-        player.prepare(); player.play()
+        active.prepare(); active.play()
     }
 
     private fun frameShown() {
@@ -780,7 +793,7 @@ class PlayerSession internal constructor(
             delay(((if (live) LIVE_FIRST_FRAME_MS else FIRST_FRAME_MS) - (System.currentTimeMillis() - openedAt)).coerceAtLeast(MIN_FIRST_FRAME_MS))
             if (firstFrame || !mediaReady || playsUnseen()) return@launch
             // Some OEM codecs reuse the surface across back-to-back episodes without firing onRenderedFirstFrame again.
-            if (player.playbackState == Player.STATE_READY && player.isPlaying && player.currentPosition > startedAt + 400L) {
+            if (active.playbackState == Player.STATE_READY && active.isPlaying && active.currentPosition > startedAt + 400L) {
                 frameShown()
                 return@launch
             }
@@ -798,31 +811,31 @@ class PlayerSession internal constructor(
             // Nothing else to try: give the only source more time before giving up.
             delay(LAST_CHANCE_MS)
             if (!firstFrame && mediaReady && !playsUnseen()) {
-                player.pause()
+                active.pause()
                 fail(if (live) "信号源暂时不可用" else if (streams.size > 1 || multiLine) "长时间没有画面，请换一个画质或线路" else "加载超时，请检查网络后重试")
             }
         }
     }
 
     /** Playing on without a surface: nothing will ever render, and nothing is wrong. */
-    private fun playsUnseen(): Boolean = !hasSurface() && player.playbackState == Player.STATE_READY
+    private fun playsUnseen(): Boolean = !hasSurface() && active.playbackState == Player.STATE_READY
 
     private fun watchStall() {
         if (stallJob?.isActive == true || queued || fixture) return
         stallJob = scope.launch {
             if (live) {
                 delay(8_000)
-                if (player.playbackState != Player.STATE_BUFFERING || !mediaReady) return@launch
+                if (active.playbackState != Player.STATE_BUFFERING || !mediaReady) return@launch
                 if (!failover("信号中断")) reconnect()
                 return@launch
             }
             // VOD stall watchdog: if buffering stalls without advancing bufferedPosition for 15s, recover automatically.
-            var lastBuffered = player.bufferedPosition
+            var lastBuffered = active.bufferedPosition
             var stalledMs = 0L
             while (stalledMs < 15_000L) {
                 delay(1_000L)
-                if (player.playbackState != Player.STATE_BUFFERING || !mediaReady) return@launch
-                val curBuffered = player.bufferedPosition
+                if (active.playbackState != Player.STATE_BUFFERING || !mediaReady) return@launch
+                val curBuffered = active.bufferedPosition
                 if (curBuffered > lastBuffered + 1_500L) {
                     lastBuffered = curBuffered
                     stalledMs = 0L
@@ -830,7 +843,7 @@ class PlayerSession internal constructor(
                     stalledMs += 1_000L
                 }
             }
-            if (player.playbackState != Player.STATE_BUFFERING || !mediaReady) return@launch
+            if (active.playbackState != Player.STATE_BUFFERING || !mediaReady) return@launch
             if (failover("缓冲超时")) return@launch
             if (autoSwitches < MAX_AUTO_SWITCHES) {
                 autoSwitches++
@@ -838,7 +851,7 @@ class PlayerSession internal constructor(
                 episode?.let { EpisodeCache.forget(it) }
                 load(resumeAnchor(), forced = stream, forceResolve = true)
             } else {
-                player.pause()
+                active.pause()
                 fail("缓冲超时，请检查网络或切换线路后重试")
             }
         }
@@ -881,8 +894,8 @@ class PlayerSession internal constructor(
      */
     private fun brokeOff(): Boolean {
         if (live || queued || fixture || !mediaReady) return false
-        val pos = player.currentPosition
-        val dur = player.duration
+        val pos = active.currentPosition
+        val dur = active.duration
         if (dur <= 0 || dur - pos < maxOf(15_000L, dur / 20) || autoSwitches >= MAX_AUTO_SWITCHES) return false
         val at = (pos - stillMs).coerceAtLeast(0L)
         if (cutAt >= 0 && kotlin.math.abs(at - cutAt) < 4_000) return false
@@ -896,10 +909,11 @@ class PlayerSession internal constructor(
 
     /** Every 250 ms while playing. */
     private fun watchRendering() {
+        if (mpvPlayer != null) return // Exo decoder counters say nothing about libmpv; MPV stalls show up in IDJ-MPV diag
         val counters = listOfNotNull(player.videoDecoderCounters, player.audioDecoderCounters)
         if (counters.isEmpty() || !firstFrame || !mediaReady) return
         val n = counters.sumOf { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() + it.skippedOutputBufferCount + it.droppedBufferCount }
-        if (n != renderedCount) { renderedCount = n; stillMs = 0L } else if (!player.isLoading) { stillMs += 250L; if (stillMs == 5_000L) brokeOff() }
+        if (n != renderedCount) { renderedCount = n; stillMs = 0L } else if (!active.isLoading) { stillMs += 250L; if (stillMs == 5_000L) brokeOff() }
     }
 
     /** After a minute without trouble the next failure starts with all its options again. */
@@ -948,11 +962,11 @@ class PlayerSession internal constructor(
 
     private fun onFailed(e: PlaybackException) {
         if (e.errorCode in 7000..7009 && onEffectFailure()) {
-            val at = player.currentPosition.coerceAtLeast(0L)
-            val go = player.playWhenReady
-            if (at > 0L && !live) player.seekTo(at)
-            player.prepare()
-            player.playWhenReady = go
+            val at = active.currentPosition.coerceAtLeast(0L)
+            val go = active.playWhenReady
+            if (at > 0L && !live) active.seekTo(at)
+            active.prepare()
+            active.playWhenReady = go
             hint = "当前设备不支持 GPU 画质增强，已自动回退"
             return
         }
@@ -960,7 +974,7 @@ class PlayerSession internal constructor(
         if (queued || !mediaReady) return
         android.util.Log.w("IDJ", "playback error ${e.errorCodeName}", e)
         if (live && e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            player.seekToDefaultPosition(); player.prepare(); return
+            active.seekToDefaultPosition(); active.prepare(); return
         }
         val http = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         // A signed address that outlived its validity: resolve again once before blaming the source.
@@ -1014,7 +1028,7 @@ class PlayerSession internal constructor(
         if (brokeOff()) return
         if (sleepMode == -1) {
             setSleep(0, quiet = true)
-            player.pause()
+            active.pause()
             hint = "本集已播完，定时暂停"
             return
         }
@@ -1038,30 +1052,30 @@ class PlayerSession internal constructor(
     fun togglePlay() {
         // what the player still holds is the previous episode
         if (!mediaReady) return
-        if (player.isPlaying) player.pause()
+        if (active.isPlaying) active.pause()
         else {
-            if (live && mediaReady && player.playbackState != Player.STATE_IDLE) player.seekToDefaultPosition()
-            if (player.playbackState == Player.STATE_IDLE && mediaReady && error == null) player.prepare()
-            player.play()
+            if (live && mediaReady && active.playbackState != Player.STATE_IDLE) active.seekToDefaultPosition()
+            if (active.playbackState == Player.STATE_IDLE && mediaReady && error == null) active.prepare()
+            active.play()
         }
     }
 
     fun seekBy(deltaMs: Long) {
         if (live) return
-        val max = player.duration.takeIf { it > 0L } ?: clock.dur.takeIf { it > 0L } ?: Long.MAX_VALUE
-        val base = clock.activeSeekTargetMs() ?: player.currentPosition.coerceAtLeast(0L)
+        val max = active.duration.takeIf { it > 0L } ?: clock.dur.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val base = clock.activeSeekTargetMs() ?: active.currentPosition.coerceAtLeast(0L)
         val t = (base + deltaMs).coerceIn(0L, max)
         if (mediaReady) clock.beginSeekHold(t)
-        player.seekTo(t)
+        active.seekTo(t)
         hint = if (deltaMs < 0) "-${-deltaMs / 1000}s" else "+${deltaMs / 1000}s"
     }
 
     fun seekTo(ms: Long) {
         if (live) return
-        val max = player.duration.takeIf { it > 0L } ?: clock.dur.coerceAtLeast(0L)
+        val max = active.duration.takeIf { it > 0L } ?: clock.dur.coerceAtLeast(0L)
         val t = if (max > 0L) ms.coerceIn(0L, max) else ms.coerceAtLeast(0L)
         if (mediaReady) clock.beginSeekHold(t)
-        player.seekTo(t)
+        active.seekTo(t)
     }
 
     fun applySpeed(value: Float) {
@@ -1069,7 +1083,7 @@ class PlayerSession internal constructor(
         holdLocked = false
         holding = false
         PlayerPrefs.setSpeed(ctx, value)
-        if (!live) player.setPlaybackSpeed(value)
+        if (!live) active.setPlaybackSpeed(value)
     }
 
     fun startHold(initial: Float = 2f) {
@@ -1077,27 +1091,27 @@ class PlayerSession internal constructor(
         holding = true
         holdLocked = false
         holdSpeed = initial
-        player.setPlaybackSpeed(initial)
+        active.setPlaybackSpeed(initial)
     }
 
     fun updateHoldSpeed(value: Float) {
         if (live || (!holding && !holdLocked)) return
         holdSpeed = value
-        player.setPlaybackSpeed(value)
+        active.setPlaybackSpeed(value)
     }
 
     fun lockHold() {
         if (live || !holding) return
         holdLocked = true
         holding = false
-        player.setPlaybackSpeed(holdSpeed)
+        active.setPlaybackSpeed(holdSpeed)
     }
 
     fun endHold(force: Boolean = false) {
         if (force) holdLocked = false
         if (!holding && !force) return
         holding = false
-        if (!holdLocked && !live) player.setPlaybackSpeed(speed)
+        if (!holdLocked && !live) active.setPlaybackSpeed(speed)
     }
 
     fun hold(on: Boolean) {
@@ -1106,13 +1120,13 @@ class PlayerSession internal constructor(
 
     /** Re-sync Compose playing state with ExoPlayer after Activity resume / PiP transition. */
     fun syncPlayingState() {
-        playing = player.isPlaying
+        playing = active.isPlaying
         wakePoll()
     }
 
     fun toggleMute() {
         muted = !muted
-        player.volume = if (muted) 0f else 1f
+        active.volume = if (muted) 0f else 1f
         hint = if (muted) "已静音" else "已取消静音"
     }
 
@@ -1169,29 +1183,29 @@ class PlayerSession internal constructor(
     private suspend fun poll() {
         var tick = 0
         while (currentCoroutineContext().isActive) {
-            val isPlaying = player.isPlaying
+            val isPlaying = active.isPlaying
             if (mediaReady) {
                 clock.updateFromPlayer(
-                    rawPosMs = player.currentPosition,
-                    rawDurMs = player.duration,
-                    rawBufferedMs = player.bufferedPosition,
+                    rawPosMs = active.currentPosition,
+                    rawDurMs = active.duration,
+                    rawBufferedMs = active.bufferedPosition,
                     live = live,
-                    buffering = player.playbackState == Player.STATE_BUFFERING,
+                    buffering = active.playbackState == Player.STATE_BUFFERING,
                 )
             }
             playing = isPlaying
-            if (isPlaying && !firstFrame && mediaReady && player.playbackState == Player.STATE_READY && clock.pos > startedAt + 500L && hasSurface()) {
+            if (isPlaying && !firstFrame && mediaReady && active.playbackState == Player.STATE_READY && clock.pos > startedAt + 500L && hasSurface()) {
                 frameShown()
             }
             if (isPlaying) { watchedMs[0] += 250L; if (firstFrame) { refill(); watchRendering() } }
             if (sleepMode > 0 && sleepEndMs > 0L && System.currentTimeMillis() >= sleepEndMs) {
-                player.pause()
+                active.pause()
                 setSleep(0, quiet = true)
                 hint = "定时关闭已暂停"
             }
             UiEvidence.playerPositionMs = clock.pos; UiEvidence.playerPlaying = isPlaying
             if (++tick % 20 == 0 && isPlaying && !channelList) recordProgress(force = false)
-            if (isPlaying || player.playbackState == Player.STATE_BUFFERING) {
+            if (isPlaying || active.playbackState == Player.STATE_BUFFERING) {
                 delay(250)
             } else if (sleepMode > 0 && sleepEndMs > 0L) {
                 delay(1000)
@@ -1202,7 +1216,7 @@ class PlayerSession internal constructor(
         }
     }
 
-    private fun recordProgress(force: Boolean, extPos: Long? = null, extDur: Long? = null) {
+    private fun recordProgress(force: Boolean) {
         if (queued || seriesId == PlayerFixture.COLOR_BARS) return
         val d = detail ?: return
         val ep = episode ?: return
@@ -1211,9 +1225,9 @@ class PlayerSession internal constructor(
             lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, 0.0, 0.0, now, ep.title, ep.page.orEmpty()))
             return
         }
-        if (extPos == null && (!mediaReady || !(firstFrame || player.playbackState == Player.STATE_READY))) return
-        val pos = extPos ?: runCatching { player.currentPosition }.getOrDefault(clock.pos).coerceAtLeast(0L)
-        val dur = extDur ?: runCatching { player.duration.coerceAtLeast(0L) }.getOrDefault(clock.dur)
+        if (!mediaReady || !(firstFrame || active.playbackState == Player.STATE_READY)) return
+        val pos = runCatching { active.currentPosition }.getOrDefault(clock.pos).coerceAtLeast(0L)
+        val dur = runCatching { active.duration.coerceAtLeast(0L) }.getOrDefault(clock.dur)
         lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, pos / 1000.0, dur / 1000.0, now))
         val pluginEp = com.iduanju.jiebudiao.core.plugin.PluginVideo.parseEp(ep.vid)
         if (pluginEp != null && pos > 0L) {

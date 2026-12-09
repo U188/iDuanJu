@@ -295,7 +295,7 @@ internal fun GestureLayer(session: PlayerSession, ui: PlayerUi, hud: GestureHud,
                 var on = false
                 fun target(): Long = (start + (acc / size.width * 90_000).toLong()).coerceIn(0, session.clock.dur.coerceAtLeast(0))
                 detectHorizontalDragGestures(
-                    onDragStart = { on = !ui.locked && !session.live && !session.holding && ui.panel == null && session.clock.dur > 0; start = session.player.currentPosition; acc = 0f },
+                    onDragStart = { on = !ui.locked && !session.live && !session.holding && ui.panel == null && session.clock.dur > 0; start = session.active.currentPosition; acc = 0f },
                     onDragEnd = { if (on) session.seekTo(target()); if (on) session.hint = null },
                     onDragCancel = { if (on) session.hint = null },
                 ) { change, d ->

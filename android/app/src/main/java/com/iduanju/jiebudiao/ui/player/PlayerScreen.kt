@@ -99,8 +99,8 @@ private fun PlayerContent(seriesId: String, startEp: Int, onBack: () -> Unit, qu
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
                     val pipNow = PipHost.isInPip.value || activity.isInPipMode()
                     if (!pipNow && !session.queued) {
-                        session.player.playWhenReady = false
-                        session.player.pause()
+                        session.active.playWhenReady = false
+                        session.active.pause()
                     }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME -> session.syncPlayingState()
@@ -235,7 +235,7 @@ private fun DanmakuLayer(session: PlayerSession, ui: PlayerUi, dims: PlayerDimen
     if (rawTop > top) top = rawTop
     if (inPip || session.channelList || !(preview || (ui.danmaku && ep != null && session.danmakuCapable))) return
     DanmakuOverlay(
-        player = session.player,
+        player = session.active,
         seriesId = session.seriesId,
         vid = ep?.vid.orEmpty(),
         laneTop = if (dims.landscape) 16.dp else top + (if (dims.tablet) 60.dp else 48.dp),

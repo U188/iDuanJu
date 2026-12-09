@@ -86,7 +86,7 @@ private fun VideoView(session: PlayerSession, enhance: EnhanceState, modifier: M
                         CaptionStyleCompat.EDGE_TYPE_OUTLINE, 0xCC000000.toInt(), null))
                     setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.92f)
                 }
-                player = session.player
+                player = session.active
                 (videoSurfaceView as? android.view.TextureView)?.let { tv ->
                     tv.isOpaque = true
                     enhance.textureView = tv
@@ -96,7 +96,7 @@ private fun VideoView(session: PlayerSession, enhance: EnhanceState, modifier: M
         update = { view ->
             // Re-run on every new video size: the aspect-ratio frame inside must be laid out again.
             session.videoAspect
-            if (view.player !== session.player) view.player = session.player
+            if (view.player !== session.active) view.player = session.active
             view.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_content_frame)?.requestLayout()
             val tv = view.videoSurfaceView as? android.view.TextureView
             tv?.isOpaque = true
