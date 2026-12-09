@@ -10,6 +10,7 @@ import '../theme/idj_theme.dart';
 import '../theme/motion_kit.dart';
 import '../widgets/desktop_chrome.dart';
 import '../widgets/pc_management_dialogs.dart';
+import '../widgets/content_filter_dialog.dart';
 import 'detail_actor_screens.dart';
 import 'music_now_playing_overlay.dart';
 

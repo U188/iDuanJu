@@ -134,6 +134,33 @@ extension _PluginsScreenSettingsExt on _PluginsScreenState {
                 value: ctrl.settings.enableMaccms,
                 onChanged: (v) => ctrl.updateSettings(ctrl.settings.copyWith(enableMaccms: v)),
               ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('内容过滤词表', style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w700)),
+                          Text(
+                            '中文 ${ctrl.settings.contentFilterCjk.length} 个 · 英文 ${ctrl.settings.contentFilterLatin.length} 个，对所有来源生效，无法被插件关闭',
+                            style: TextStyle(color: c.secondary, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    YMAsyncButton(
+                      label: '编辑词表',
+                      icon: Icons.edit_rounded,
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => ContentFilterDialog(ctrl: ctrl),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 24),
               const YMDoodleSectionHeader(title: '全局播放偏好与弹幕默认设置'),
               const SizedBox(height: 10),

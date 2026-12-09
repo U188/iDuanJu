@@ -1259,6 +1259,9 @@ class AppSettings {
   final List<String> musicSearchHistory;
   final String musicResumePolicy;
   final Map<String, dynamic>? webdav;
+  final List<String> contentFilterCjk;
+  final List<String> contentFilterLatin;
+  final int contentFilterUpdatedAtMs;
 
   const AppSettings({
     this.darkMode = true,
@@ -1290,6 +1293,9 @@ class AppSettings {
     this.musicSearchHistory = const [],
     this.musicResumePolicy = 'smart',
     this.webdav,
+    this.contentFilterCjk = const [],
+    this.contentFilterLatin = const [],
+    this.contentFilterUpdatedAtMs = 0,
   });
 
   AppSettings copyWith({
@@ -1322,6 +1328,9 @@ class AppSettings {
     List<String>? musicSearchHistory,
     String? musicResumePolicy,
     Map<String, dynamic>? webdav,
+    List<String>? contentFilterCjk,
+    List<String>? contentFilterLatin,
+    int? contentFilterUpdatedAtMs,
   }) =>
       AppSettings(
         darkMode: darkMode ?? this.darkMode,
@@ -1353,6 +1362,9 @@ class AppSettings {
         musicSearchHistory: musicSearchHistory ?? this.musicSearchHistory,
         musicResumePolicy: musicResumePolicy ?? this.musicResumePolicy,
         webdav: webdav ?? this.webdav,
+        contentFilterCjk: contentFilterCjk ?? this.contentFilterCjk,
+        contentFilterLatin: contentFilterLatin ?? this.contentFilterLatin,
+        contentFilterUpdatedAtMs: contentFilterUpdatedAtMs ?? this.contentFilterUpdatedAtMs,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1385,6 +1397,9 @@ class AppSettings {
         'musicSearchHistory': musicSearchHistory,
         'musicResumePolicy': musicResumePolicy,
         'webdav': webdav,
+        'contentFilterCjk': contentFilterCjk,
+        'contentFilterLatin': contentFilterLatin,
+        'contentFilterUpdatedAtMs': contentFilterUpdatedAtMs,
       };
 
   /// 与 [previous] 相比改动过的字段，供 `settings.update` 按字段更新，
@@ -1418,6 +1433,9 @@ class AppSettings {
         musicEqPreset: (j['musicEqPreset'] ?? 'flat').toString(),
         musicPlayMode: (j['musicPlayMode'] ?? 'loop').toString(),
         closeToTray: j['closeToTray'] == true,
+        contentFilterCjk: ((j['contentFilterCjk'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        contentFilterLatin: ((j['contentFilterLatin'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        contentFilterUpdatedAtMs: (j['contentFilterUpdatedAtMs'] as num?)?.toInt() ?? 0,
         onboardingCompleted: j['onboardingCompleted'] == true,
         homeSourceOrder: ((j['homeSourceOrder'] as List?) ?? const []).map((e) => e.toString()).toList(),
         hiddenHomeSources: ((j['hiddenHomeSources'] as List?) ?? const []).map((e) => e.toString()).toList(),

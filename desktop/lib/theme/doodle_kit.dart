@@ -224,6 +224,8 @@ class YMTextField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final FocusNode? focusNode;
+  /// 大于 1 时为多行输入：外框高度随内容增长。
+  final int maxLines;
 
   const YMTextField({
     super.key,
@@ -235,6 +237,7 @@ class YMTextField extends StatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.focusNode,
+    this.maxLines = 1,
   });
 
   @override
@@ -284,8 +287,10 @@ class _YMTextFieldState extends State<YMTextField> {
     return YMControlSurface(
       radius: 14,
       focused: _focused,
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
+      height: widget.maxLines > 1 ? null : 42,
+      padding: widget.maxLines > 1
+          ? const EdgeInsets.symmetric(horizontal: 13, vertical: 10)
+          : const EdgeInsets.symmetric(horizontal: 13),
       child: Row(
         children: [
           if (widget.leadingIcon != null) ...[
@@ -297,6 +302,9 @@ class _YMTextFieldState extends State<YMTextField> {
               controller: widget.controller,
               focusNode: _node,
               obscureText: widget.obscureText,
+              maxLines: widget.obscureText ? 1 : widget.maxLines,
+              minLines: widget.maxLines > 1 ? (widget.maxLines < 4 ? widget.maxLines : 4) : null,
+              keyboardType: widget.maxLines > 1 ? TextInputType.multiline : null,
               onSubmitted: widget.onSubmitted,
               onChanged: widget.onChanged,
               cursorColor: c.accent,
