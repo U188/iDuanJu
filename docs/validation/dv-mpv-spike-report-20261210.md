@@ -35,4 +35,40 @@
 
 - 已证：PKG110 上 MPV 车道可正确播放 DV P5（颜色对、标称帧率满、温升小）。
 - 未证：非 DV 设备 reshape 分支；长时间播放稳定性；MKV 容器之外的源；PiP/旋转/铺满在 MPV 车道下的行为。
-- 待补（Theo）：①强制 reshape=true 同帧测试；②1920x800 解释；③冻结根因；④harness 代码整理提交（本地）。
+- 待补（Theo）：①强制 reshape=true 同帧测试；②1920x800 解释；③冻结根因（已有新证据，见第 6 节：取流约 100 KB/s）；④harness 代码整理提交（本地）。
+
+## 6. MpvMediaPlayer 原页内播放（347d13e）真机复测
+
+设备 PKG110，《八仙》第 5 集 4K 原文件，从首页「继续播放」起播，实验开关 `stv.player.experimentalMpv` 只在测试期间打开，测完已从备份恢复。
+
+### 6.1 功能
+
+- MPV 直接在原播放页里跑（`PlayerSession.active` 在 Exo 和 MPV 之间切换），进度条、手势、暂停、跳转、倍速用的都是同一套控件。
+- 同时只有一个播放器：`route nativeP5=true` 每次起播只出现一次；旧的单独播放页 `MpvPlayerActivity` 已删除。
+- 进度能写回：退出后 `library.xml` 里记的是 `sec=15.417`，和日志最后的 `pos=15.417` 一致。
+
+### 6.2 起播（三轮排查）
+
+- 现象：起播位置停住 15 秒以上才开始走。
+- 排除一：surface 挂上太晚。改成等 surface 到了再 `loadfile`（最多等 1.5 秒）之后，日志显示 `surface=true`，但起播还是慢。`hevc_mediacodec: Both surface and native_window are NULL` 这条报错照样出现，硬解后来也正常起来了（`hwdec=mediacodec-copy`），所以它不是根因，来源待查。
+- 排除二：mpv 被暂停。日志显示 `pause=false`、`pwr=true`。
+- 根因：精确跳转（hr-seek）。`seeking=true` 一直不变，mpv 要从前一个关键帧（约 11.458 秒）一路下载、解码到 15.417 秒才出画面，按约 100 KB/s 算要十几秒。
+- 修复：加上 `hr-seek=no`。起播（从 load 到 `seeking=false`）从 15 秒以上降到约 4.4 秒，从关键帧 11.167 秒开始播。代价是接着播时会早几秒；拖进度条不受影响。
+
+### 6.3 卡顿
+
+- `cache-speed` 一直在 95–110 KB/s（约 0.8 Mbps），4K 原文件需要几 MB/s。
+- 播一会儿停一会儿：`waitCache=true` 时缓存只有 0–1 秒；丢帧 0–2，`decoder-frame-drop` 为 0，硬解正常。
+- 结论：卡顿是线路取流太慢，不是解码或代码问题。这和第 3 节 run2 的冻结现象一致。
+
+### 6.4 诊断日志
+
+每秒一条 `IDJ-MPV diag`，包括 pos、cache、waitCache、drop、decDrop、cache-speed、分辨率、hwdec、core-idle、pause、seeking、playWhenReady。
+
+### 6.5 还没做
+
+- MPV 下选音轨和字幕；
+- 设置页里的实验开关入口（现在只能用 adb 写 SharedPreferences）；
+- 画质增强（VideoEnhancer）只支持 Exo；
+- NULL surface 报错的来源；
+- 换更快的线路复测卡顿；长时间连播。
