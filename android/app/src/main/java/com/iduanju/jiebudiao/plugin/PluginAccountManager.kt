@@ -233,15 +233,18 @@ class PluginAccountManager(ctx: Context) {
                     subtitle = PluginOut.s(o.opt("subtitle"), 120),
                 )
                 withContext(Dispatchers.Main) {
+                    val prev = profiles[pluginId]
                     profiles[pluginId] = prof
                     saveProfiles()
+                    if (prev == null || prev.id != prof.id) invalidatePluginCaches(pluginId)
                 }
                 if (pullAfter) scope.launch { syncAccount(pluginId, force = false) }
                 return prof
             } else if (o.has("loggedIn") && !loggedIn) {
                 withContext(Dispatchers.Main) {
-                    profiles.remove(pluginId)
+                    val had = profiles.remove(pluginId) != null
                     saveProfiles()
+                    if (had) invalidatePluginCaches(pluginId)
                 }
                 return null
             }
@@ -640,6 +643,13 @@ class PluginAccountManager(ctx: Context) {
         }
     }
 
+    /** 登录态变化后清掉该插件的首页分类与榜单缓存（含失败记录），让「官方关注」等依赖登录的列表重新请求。须在主线程调用。 */
+    private fun invalidatePluginCaches(pluginId: String) {
+        com.iduanju.jiebudiao.ui.home.PluginEditorialCache.invalidate(pluginId)
+        com.iduanju.jiebudiao.ui.home.BoardCache.invalidate(pluginId)
+        IdjApp.instance.plugins.log(pluginId, "登录状态变化，已刷新首页分类与榜单缓存")
+    }
+
     suspend fun logout(pluginId: String) {
         val ia = IdjApp.instance
         withContext(Dispatchers.IO) {
@@ -668,6 +678,7 @@ class PluginAccountManager(ctx: Context) {
             synchronized(lastPullAt) { lastPullAt.remove(pluginId); lastPullAt.remove("novel:$pluginId") }
             novelPrefs.edit().remove("cloudShelf.$pluginId").apply()
             saveProfiles()
+            invalidatePluginCaches(pluginId)
         }
         if (ia.plugins.manifest(pluginId)?.typeRaw == "music") {
             runCatching { ia.musicStore.syncCloudPlaylists() }
