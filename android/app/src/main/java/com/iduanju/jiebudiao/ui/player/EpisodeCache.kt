@@ -36,6 +36,9 @@ data class Playable(
     val sniffed: Boolean = false,
     /** May lead into the local network. */
     val lan: Boolean = true,
+    /** Plugin-declared parallel Range fetching (0 = off). */
+    val parallelConnections: Int = 0,
+    val parallelBlockBytes: Int = 0,
 )
 
 /**
@@ -184,7 +187,7 @@ object EpisodeCache {
             onStatus("解析播放列表…")
             localPlaylist(vid, s)?.let { return@withContext it.copy(sniffed = sniffed) }
         }
-        Playable(s.url, s.quality, s.codec, false, hls = kind == MediaKind.Hls, headers = s.headers, kind = kind, subtitles = s.subtitles, live = live, sniffed = sniffed, lan = s.lan)
+        Playable(s.url, s.quality, s.codec, false, hls = kind == MediaKind.Hls, headers = s.headers, kind = kind, subtitles = s.subtitles, live = live, sniffed = sniffed, lan = s.lan, parallelConnections = s.parallelConnections, parallelBlockBytes = s.parallelBlockBytes)
     }
 
     private fun hexToBytes(hex: String): ByteArray? {

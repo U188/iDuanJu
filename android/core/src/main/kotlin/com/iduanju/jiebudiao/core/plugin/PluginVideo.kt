@@ -357,7 +357,14 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             }
             val h = PluginOut.headers(st.opt("headers")).toMutableMap()
             if (h.keys.none { it.equals("user-agent", true) }) h["User-Agent"] = inst.host.learnedUA ?: PluginHost.DEFAULT_UA
-            HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, hlsManifest = inlineManifest)
+            val pr = st.optJSONObject("proxy")?.optJSONObject("parallelRange")
+            HGStream(
+                "p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, hlsManifest = inlineManifest,
+                width = st.optInt("width"),
+                height = st.optInt("height"),
+                parallelConnections = (pr?.optInt("connections", 0) ?: 0).coerceIn(0, 12),
+                parallelBlockBytes = (pr?.optLong("blockBytes", 0L) ?: 0L).coerceIn(0L, 4L * 1024 * 1024).toInt(),
+            )
         }
         val first = streams.firstOrNull() ?: throw ProviderException.upstream("插件没有返回可播放的公网 HTTPS 地址")
         return HGResolvedVideo(ep.vid, first.url, streams = streams, expiresAt = o.optLong("expiresAt"),

@@ -110,6 +110,9 @@ data class HGStream(
     val lan: Boolean = true,
     /** Optional pre-resolved/rewritten HLS playlist text (e.g. plugins decrypting out-of-band AES-128 keys). */
     val hlsManifest: String? = null,
+    /** Plugin-declared `proxy.parallelRange` (0 = off): concurrent Range blocks for progressive files. */
+    val parallelConnections: Int = 0,
+    val parallelBlockBytes: Int = 0,
 ) {
     val id: String get() = streamId
 }
