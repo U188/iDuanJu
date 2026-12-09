@@ -88,6 +88,10 @@ impl LibraryStore {
             f.sid = norm_sid;
             f.plugin_id = norm_pid;
         }
+        crate::content_filter::update(
+            &state.settings.content_filter_cjk,
+            &state.settings.content_filter_latin,
+        );
         Ok(Self {
             data_dir,
             state_path,

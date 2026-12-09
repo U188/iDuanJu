@@ -182,6 +182,7 @@ impl CoreEngine {
                 let webdav_cleared = s.state.settings.webdav.is_some() && next.webdav.is_none();
                 s.state.settings = next.clone();
                 s.save().map_err(|e| ("E_INTERNAL".into(), e))?;
+                crate::content_filter::update(&next.content_filter_cjk, &next.content_filter_latin);
                 if webdav_cleared {
                     delete_base(&s.data_dir).map_err(|e| ("E_IO".into(), e))?;
                 }

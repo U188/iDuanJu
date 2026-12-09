@@ -523,10 +523,15 @@ impl CoreEngine {
             .find(|s| s.key == pid)
             .cloned()
         {
-            return maccms_detail(&site, id)
+            let r = maccms_detail(&site, id)
                 .await
-                .map(|r| json!(r))
-                .map_err(|e| ("E_NETWORK".into(), e));
+                .map_err(|e| ("E_NETWORK".to_string(), e))?;
+            let mut texts = vec![r.title.clone()];
+            texts.extend(r.tags.iter().cloned());
+            if crate::content_filter::is_blocked(&texts) {
+                return Err(("E_UNSUPPORTED".into(), "该内容已被过滤".into()));
+            }
+            return Ok(json!(r));
         }
         let (plugin, script, dir) = self.load_plugin_bundle(pid)?;
         let raw = invoke_idj1(
@@ -538,6 +543,13 @@ impl CoreEngine {
             self.log_sink(),
         )
         .await?;
+        {
+            let mut texts = vec![str_field(raw.get("title"))];
+            texts.extend(str_vec(raw.get("tags")));
+            if crate::content_filter::is_blocked(&texts) {
+                return Err(("E_UNSUPPORTED".into(), "该内容已被过滤".into()));
+            }
+        }
         let lines: Vec<PlayLine> = raw
             .get("lines")
             .and_then(|v| v.as_array())

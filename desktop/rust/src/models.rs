@@ -1117,6 +1117,12 @@ pub struct AppSettings {
     pub music_resume_policy: String, // "smart" | "always" | "manual"
     #[serde(default)]
     pub webdav: Option<WebDavConfig>,
+    #[serde(default = "crate::content_filter::default_cjk")]
+    pub content_filter_cjk: Vec<String>,
+    #[serde(default = "crate::content_filter::default_latin")]
+    pub content_filter_latin: Vec<String>,
+    #[serde(default)]
+    pub content_filter_updated_at_ms: i64,
 }
 
 fn default_true() -> bool {
@@ -1188,6 +1194,9 @@ impl Default for AppSettings {
             music_search_history: Vec::new(),
             music_resume_policy: default_audio_resume(),
             webdav: None,
+            content_filter_cjk: crate::content_filter::default_cjk(),
+            content_filter_latin: crate::content_filter::default_latin(),
+            content_filter_updated_at_ms: 0,
         }
     }
 }

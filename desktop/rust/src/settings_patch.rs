@@ -30,6 +30,21 @@ mod tests {
     }
 
     #[test]
+    fn content_filter_lists_patch_and_default() {
+        let next = apply_settings_patch(
+            &AppSettings::default(),
+            &json!({ "contentFilterCjk": ["自定义"], "contentFilterLatin": [], "contentFilterUpdatedAtMs": 5 }),
+        )
+        .unwrap();
+        assert_eq!(next.content_filter_cjk, vec!["自定义".to_string()]);
+        assert!(next.content_filter_latin.is_empty());
+        assert_eq!(next.content_filter_updated_at_ms, 5);
+        let legacy: AppSettings = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(legacy.content_filter_cjk, crate::content_filter::default_cjk());
+        assert_eq!(legacy.content_filter_latin, crate::content_filter::default_latin());
+    }
+
+    #[test]
     fn rejects_non_object_patch() {
         assert!(apply_settings_patch(&AppSettings::default(), &json!([1])).is_err());
     }

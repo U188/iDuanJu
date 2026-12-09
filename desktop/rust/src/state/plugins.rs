@@ -111,7 +111,17 @@ impl CoreEngine {
             for x in arr {
                 let id = str_field(x.get("id"));
                 let title = str_field(x.get("title"));
-                if id.is_empty() || title.is_empty() || !seen.insert(id.clone()) {
+                if id.is_empty() || title.is_empty() {
+                    continue;
+                }
+                {
+                    let mut texts = vec![title.clone(), str_field(x.get("subtitle")), str_field(x.get("remarks"))];
+                    texts.extend(str_vec(x.get("tags")));
+                    if crate::content_filter::is_blocked(&texts) {
+                        continue;
+                    }
+                }
+                if !seen.insert(id.clone()) {
                     continue;
                 }
                 let raw_cover = str_field(x.get("cover"));
