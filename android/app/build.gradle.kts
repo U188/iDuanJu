@@ -20,7 +20,8 @@ android {
     sourceSets.getByName("androidTest").assets.srcDir("../../STVTests/Fixtures")
 
     namespace = "com.iduanju.jiebudiao"
-    compileSdk = 35
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "com.iduanju.jiebudiao"
         minSdk = MIN_SDK_VERSION
@@ -88,7 +89,6 @@ android {
         // Android 5.x lacks java.time / java.nio.file / collection default methods; D8 rewrites them (see desugar_jdk_libs_nio).
         isCoreLibraryDesugaringEnabled = true
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true; compose = true }
     lint {
         // lifecycle 2.9.x lint detector crashes under AGP 8.7.3 Kotlin Analysis API
@@ -210,8 +210,7 @@ dependencies {
 // Same self-owned Legado port fixtures used by core JVM and iOS tests.
 android.sourceSets.getByName("androidTest").assets.srcDir("../../shared/legado-port")
 
-// MPV spike: AAR declares minCompileSdk=36 (AGP 8.7.3 / compileSdk 35 here). Debug-only bypass; full integration must bump AGP+compileSdk.
-tasks.matching { it.name == "checkDebugAarMetadata" }.configureEach { enabled = false }
 
-// MPV spike: AAR built with Kotlin 2.4 metadata; app compiler is 2.1. Debug-only bypass; full integration must align Kotlin.
-tasks.matching { it.name == "compileDebugKotlin" }.configureEach { (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>).compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check") }
+
+// Kotlin 2.4: kotlinOptions.jvmTarget is an error; use the compilerOptions DSL.
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

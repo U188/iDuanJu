@@ -5,6 +5,8 @@ dependencies {
     api("org.json:json:20240303")
     api("org.jsoup:jsoup:1.18.3")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    // Kotlin 2.4: inferred types carry jspecify @Nullable from deps (jsoup/okhttp); annotations only, not packaged.
+    compileOnly("org.jspecify:jspecify:1.0.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation("org.mozilla:rhino:1.7.15")
     // Android provides XmlPullParser; JVM tests use KXml2 (permissive notice retained).
