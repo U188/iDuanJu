@@ -155,6 +155,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(project(":core"))
+    // MPV spike (debug only, GPL-3.0, minSdk 25): built from source by android/third_party/mpv-build/build.sh
+    debugImplementation(files("debug-libs/mpv-android.aar"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui:1.9.4")
     implementation("androidx.compose.ui:ui-tooling-preview:1.9.4")
@@ -207,3 +209,9 @@ dependencies {
 
 // Same self-owned Legado port fixtures used by core JVM and iOS tests.
 android.sourceSets.getByName("androidTest").assets.srcDir("../../shared/legado-port")
+
+// MPV spike: AAR declares minCompileSdk=36 (AGP 8.7.3 / compileSdk 35 here). Debug-only bypass; full integration must bump AGP+compileSdk.
+tasks.matching { it.name == "checkDebugAarMetadata" }.configureEach { enabled = false }
+
+// MPV spike: AAR built with Kotlin 2.4 metadata; app compiler is 2.1. Debug-only bypass; full integration must align Kotlin.
+tasks.matching { it.name == "compileDebugKotlin" }.configureEach { (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>).compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check") }

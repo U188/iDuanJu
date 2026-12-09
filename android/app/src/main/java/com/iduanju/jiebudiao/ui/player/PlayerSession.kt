@@ -671,6 +671,7 @@ class PlayerSession internal constructor(
     }
 
     private fun play(ep: HGEpisode, p: Playable, startAt: Long) {
+        if (BuildConfig.DEBUG && mpvLane(p, startAt)) return
         playable = p
         quality = p.quality
         status = ""
@@ -689,6 +690,17 @@ class PlayerSession internal constructor(
         prefetch(ep)
         if (channelList) recordProgress(force = true)
     }
+
+    /** MPV spike (debug only): debug.idj.mpvlane=1 hands the resolved address to the debug MpvLaneActivity. */
+    private fun mpvLane(p: Playable, startAt: Long): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < 25 || p.uri.startsWith("$CENC_SCHEME://")) return false
+        val c = Class.forName("com.iduanju.jiebudiao.debug.MpvLaneActivity")
+        if (c.getMethod("sysprop", String::class.java).invoke(null, "debug.idj.mpvlane") != "1") return false
+        player.stop()
+        android.util.Log.i("IDJ-MPV", "lane quality=${p.quality} codec=${p.codec} streams=${streams.map { "${it.quality}/${it.codec}" }}")
+        c.getMethod("launch", Context::class.java, String::class.java, Map::class.java, Long::class.javaPrimitiveType)
+            .invoke(null, ctx, p.uri, p.headers, startAt) as Boolean
+    }.getOrElse { android.util.Log.w("IDJ", "mpv lane unavailable", it); false }
 
     private suspend fun playFixture() {
         // 缓存文件名跟随资产名，换夹具视频后不会复用旧文件
