@@ -667,6 +667,8 @@ class StreamItem {
   final String url;
   final String? proxiedUrl;
   final String format;
+  final int? width;
+  final int? height;
   final Map<String, String> headers;
 
   const StreamItem({
@@ -674,6 +676,8 @@ class StreamItem {
     required this.url,
     this.proxiedUrl,
     required this.format,
+    this.width,
+    this.height,
     required this.headers,
   });
 
@@ -684,6 +688,8 @@ class StreamItem {
         url: (j['url'] ?? '').toString(),
         proxiedUrl: j['proxiedUrl']?.toString(),
         format: (j['format'] ?? 'mp4').toString(),
+        width: (j['width'] as num?)?.toInt(),
+        height: (j['height'] as num?)?.toInt(),
         headers: ((j['headers'] as Map?) ?? const {}).map((k, v) => MapEntry(k.toString(), v.toString())),
       );
 }

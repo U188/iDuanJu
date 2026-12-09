@@ -11,10 +11,11 @@ use axum::{
 };
 use bytes::Bytes;
 use flate2::read::{DeflateDecoder, ZlibDecoder};
+use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use parking_lot::RwLock;
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -122,6 +123,8 @@ pub struct ProxyTicket {
     pub hls_key_bytes: Option<Vec<u8>>,
     pub inline_manifest: Option<String>,
     pub image_transform: Option<serde_json::Value>,
+    pub parallel_connections: u16,
+    pub parallel_block_bytes: u64,
 }
 
 #[derive(Clone)]
@@ -759,6 +762,201 @@ fn apply_headers(
     req
 }
 
+fn parse_single_range(value: &str, total: u64) -> Option<(u64, u64)> {
+    let spec = value.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None;
+    }
+    let (a, b) = spec.split_once('-')?;
+    if total == 0 {
+        return None;
+    }
+    let (start, end) = match (a.trim(), b.trim()) {
+        ("", tail) => {
+            let n: u64 = tail.parse().ok()?;
+            if n == 0 {
+                return None;
+            }
+            (total.saturating_sub(n), total - 1)
+        }
+        (head, "") => (head.parse().ok()?, total - 1),
+        (head, tail) => {
+            let s: u64 = head.parse().ok()?;
+            let e: u64 = tail.parse().ok()?;
+            (s, e.min(total - 1))
+        }
+    };
+    if start > end && start < total {
+        return None;
+    }
+    Some((start, end))
+}
+
+async fn fetch_range_block(
+    client: reqwest::Client,
+    url: String,
+    headers: HashMap<String, String>,
+    start: u64,
+    end: u64,
+) -> (u64, u64, Result<Bytes, String>) {
+    let expected = (end - start + 1) as usize;
+    let mut last_err = String::from("range fetch failed");
+    for _attempt in 0..2 {
+        let req = apply_headers(client.get(&url), &headers, &HeaderMap::new())
+            .header(header::RANGE, format!("bytes={start}-{end}"));
+        match req.send().await {
+            Ok(resp) if resp.status() == reqwest::StatusCode::PARTIAL_CONTENT => {
+                match resp.bytes().await {
+                    Ok(b) if b.len() == expected => return (start, end, Ok(b)),
+                    Ok(b) => last_err = format!("range length mismatch {} != {expected}", b.len()),
+                    Err(e) => last_err = e.to_string(),
+                }
+            }
+            Ok(resp) => last_err = format!("upstream HTTP {}", resp.status()),
+            Err(e) => last_err = e.to_string(),
+        }
+    }
+    (start, end, Err(last_err))
+}
+
+/// 声明式并行 Range（proxy.parallelRange）：按块并发拉取、按序回送，
+// channel 只缓冲有限块数；探测不到上游 Range 支持或范围太小时返回 None 走旧路径。
+async fn parallel_range_response(
+    srv: &ProxyServer,
+    token: &str,
+    ticket: &ProxyTicket,
+    incoming: &HeaderMap,
+) -> Option<Response> {
+    if ticket.parallel_connections <= 1
+        || ticket.format.eq_ignore_ascii_case("hls")
+        || ticket.inline_manifest.is_some()
+        || ticket.hls_key_bytes.is_some()
+        || ticket.cenc_key.as_ref().is_some_and(|k| !k.is_empty())
+        || ticket.url.to_ascii_lowercase().contains(".m3u8")
+    {
+        return None;
+    }
+    let cached_total = {
+        srv.head_cache
+            .read()
+            .get(token)
+            .cloned()
+            .and_then(|h| h.total_len.map(|t| (t, h.content_type)))
+    };
+    let (total, content_type) = match cached_total {
+        Some(v) => v,
+        None => {
+            let req = apply_headers(srv.client.get(&ticket.url), &ticket.headers, &HeaderMap::new())
+                .header(header::RANGE, "bytes=0-0");
+            let resp = req.send().await.ok()?;
+            if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+                return None;
+            }
+            let ct = resp
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("video/mp4")
+                .to_string();
+            let total = parse_content_range_total(resp.headers())?;
+            (total, ct)
+        }
+    };
+    if total == 0 {
+        return None;
+    }
+    let (start, end, is_range) = match incoming.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+        None => (0, total - 1, false),
+        Some(v) => {
+            let (s, e) = parse_single_range(v, total)?;
+            if s >= total {
+                return Some(
+                    Response::builder()
+                        .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                        .header(header::CONTENT_RANGE, format!("bytes */{total}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                );
+            }
+            (s, e, true)
+        }
+    };
+    let block = if ticket.parallel_block_bytes == 0 {
+        512 * 1024
+    } else {
+        ticket.parallel_block_bytes.clamp(64 * 1024, 4 * 1024 * 1024)
+    };
+    let len = end - start + 1;
+    if len <= block.saturating_mul(2) {
+        return None;
+    }
+    let mut builder = Response::builder()
+        .status(if is_range {
+            StatusCode::PARTIAL_CONTENT
+        } else {
+            StatusCode::OK
+        })
+        .header(header::CONTENT_TYPE, &content_type)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_LENGTH, len.to_string());
+    if is_range {
+        builder = builder.header(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{end}/{total}"),
+        );
+    }
+    // HEAD 请求由 hyper 丢弃 body，生产者填满有界 channel 后发送失败自行退出。
+    let connections = ticket.parallel_connections as usize;
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(connections * 2);
+    let client = srv.client.clone();
+    let url = ticket.url.clone();
+    let headers = ticket.headers.clone();
+    tokio::spawn(async move {
+        let mut inflight = FuturesUnordered::new();
+        let mut buffered: BTreeMap<u64, (u64, Bytes)> = BTreeMap::new();
+        let mut next = start;
+        let mut send_at = start;
+        loop {
+            while inflight.len() < connections && next <= end {
+                let bs = next;
+                let be = (bs + block - 1).min(end);
+                let c = client.clone();
+                let u = url.clone();
+                let h = headers.clone();
+                inflight.push(async move { fetch_range_block(c, u, h, bs, be).await });
+                next = be + 1;
+            }
+            let Some((bs, be, res)) = inflight.next().await else {
+                break;
+            };
+            match res {
+                Ok(bytes) => {
+                    buffered.insert(bs, (be, bytes));
+                    while let Some((bend, bytes)) = buffered.remove(&send_at) {
+                        if tx.send(Ok(bytes)).await.is_err() {
+                            return;
+                        }
+                        send_at = bend + 1;
+                    }
+                    if send_at > end {
+                        break;
+                    }
+                }
+                Err(e) => {
+                    let _ = tx
+                        .send(Err(std::io::Error::new(std::io::ErrorKind::Other, e)))
+                        .await;
+                    return;
+                }
+            }
+        }
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|v| (v, rx))
+    });
+    builder.body(Body::from_stream(stream)).ok()
+}
+
 async fn handle_stream(
     State(srv): State<ProxyServer>,
     Path(raw_token): Path<String>,
@@ -916,6 +1114,13 @@ async fn handle_stream(
                 arc
             };
             return serve_bytes_range(&clear, "video/mp4", &incoming);
+        }
+    }
+
+    // Case 2.5: 插件声明 proxy.parallelRange 时按块并行拉取（不满足条件时回落 Case 3）。
+    if ticket.parallel_connections > 1 {
+        if let Some(resp) = parallel_range_response(&srv, &token, &ticket, &incoming).await {
+            return resp;
         }
     }
 
@@ -1497,6 +1702,18 @@ seg001.m4s
         let out_media = rewrite_m3u8(media, &media_base, 59080, "tok123", None);
         assert!(out_media.contains("#EXT-X-MAP:URI=\"http://127.0.0.1:59080/seg/tok123?u="), "EXT-X-MAP must be proxied:\n{out_media}");
         assert!(out_media.contains("seg001.m4s"), "segment URL must be resolved & encoded:\n{out_media}");
+    }
+
+    #[test]
+    fn test_parse_single_range() {
+        assert_eq!(parse_single_range("bytes=0-99", 1000), Some((0, 99)));
+        assert_eq!(parse_single_range("bytes=100-", 1000), Some((100, 999)));
+        assert_eq!(parse_single_range("bytes=-200", 1000), Some((800, 999)));
+        assert_eq!(parse_single_range("bytes=900-9999", 1000), Some((900, 999)));
+        assert_eq!(parse_single_range("bytes=1000-", 1000), Some((1000, 999)));
+        assert_eq!(parse_single_range("bytes=0-99,200-299", 1000), None);
+        assert_eq!(parse_single_range("bytes=200-100", 1000), None);
+        assert_eq!(parse_single_range("items=0-99", 1000), None);
     }
 
     #[test]

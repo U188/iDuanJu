@@ -861,6 +861,8 @@ impl CoreEngine {
                         hls_key_bytes: None,
                         inline_manifest: None,
                         image_transform: None,
+                        parallel_connections: 0,
+                        parallel_block_bytes: 0,
                     }));
                     let poster = {
                         let p_raw = str_field(item.get("poster"));
@@ -921,6 +923,8 @@ impl CoreEngine {
                     url: ep_id.to_string(),
                     proxied_url: Some(ep_id.to_string()),
                     format: fmt.into(),
+                    width: None,
+                    height: None,
                     headers: HashMap::new(),
                     key: None,
                     proxy: None,
@@ -1054,6 +1058,27 @@ impl CoreEngine {
                     .and_then(|p| p.get("hlsKey"))
                     .and_then(|v| v.as_str())
                     .map(|k| k.to_string());
+                let parallel_cfg = proxy_cfg
+                    .as_ref()
+                    .and_then(|p| p.get("parallelRange"));
+                let parallel_connections = parallel_cfg
+                    .and_then(|p| p.get("connections"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+                    .clamp(0, 12) as u16;
+                let parallel_block_bytes = parallel_cfg
+                    .and_then(|p| p.get("blockBytes"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(512 * 1024)
+                    .clamp(64 * 1024, 4 * 1024 * 1024);
+                let stream_width = s
+                    .get("width")
+                    .and_then(|v| v.as_u64())
+                    .and_then(|n| u32::try_from(n).ok());
+                let stream_height = s
+                    .get("height")
+                    .and_then(|v| v.as_u64())
+                    .and_then(|n| u32::try_from(n).ok());
 
                 let is_remote_http = lower_u.starts_with("http://") || lower_u.starts_with("https://");
                 let already_local = lower_u.starts_with("http://127.0.0.1:") || lower_u.starts_with("http://localhost:");
@@ -1068,6 +1093,8 @@ impl CoreEngine {
                         hls_key_bytes,
                         inline_manifest,
                         image_transform: None,
+                        parallel_connections,
+                        parallel_block_bytes,
                     }))
                 } else {
                     Some(url.clone())
@@ -1077,6 +1104,8 @@ impl CoreEngine {
                     url,
                     proxied_url,
                     format: if is_hls { "hls".into() } else { format },
+                    width: stream_width,
+                    height: stream_height,
                     headers,
                     key: raw_key,
                     proxy: proxy_cfg,

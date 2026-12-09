@@ -470,6 +470,10 @@ pub struct StreamItem {
     pub proxied_url: Option<String>,
     #[serde(default = "default_fmt")]
     pub format: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
     #[serde(default)]
     pub headers: HashMap<String, String>,
     #[serde(default)]
