@@ -34,6 +34,7 @@ manga18fx/
 | `permissions.cookieShare` | | 可选：受控同体系 Cookie 转发 `[{ "from": "a.com", "to": ["api.b.com"], "names": ["sessionid"] }]`；`from`/`to` 必须全在 `permissions.http` 白名单内且须声明 `permissions.login: true`，仅宿主 HTTPS 自动转发，JS 不可读取原始 Cookie |
 | `loginUrl` | | 可选：网页登录入口（必须是 `https://` 且域名在 `permissions.http` 内）；用于无二维码接口时的通用 WebView 登录或作为扫码登录兜底 |
 | `capabilities` | ✓ | 实现了哪些函数。video/shortdrama 至少 `detail`+`play`；comic 至少 `detail`+`pages`；novel 至少 `detail`+`chapters`+`content`（见 §6.6） |
+| `homeGroup` | | 顶栏自动组声明：字符串 key 或 `{key, label?}`，如 `{"key":"live","label":"直播"}`、`{"key":"uhd","label":"4K"}`。首次安装时宿主按 key 把同组插件收进同一顶栏文件夹（同 key 只有一个组，组名以宿主注册表或首个声明的 label 为准）；更新改键时迁移，用户手动移出/解散后记住不再自动加入。不写这个字段的插件行为与旧版完全一致（平铺/Android 按类型折叠/手动建组）。key 归一化为小写，只许 `[a-z0-9_-]`、≤32 字符，非法值按未声明处理、不拒绝安装 |
 | `settings` | | 让用户填的配置项，如镜像地址、API key：`[{ "key": "mirror", "name": "镜像", "type": "text\|select\|secret", "default": "..." }]`。`secret` 类型脚本只拿到句柄，见安全说明 |
 | `update.url` | | 新版 manifest 的地址。必须是 https |
 | `integrity` | ✓(打包时) | 每个文件的 `sha256-…`，由 `idj pack` 填写；`signature` 可选（作者 Ed25519 签名） |
@@ -323,7 +324,7 @@ AudioChapter = { id, title, durationMs?, isVip? }
 
 ## 6.8 直播插件（`type: "live"`，iOS / Android / 桌面）
 
-直播插件出现在**首页顶栏频道**（与短剧、长视频插件并列，自动建组时归入「直播」），不占底部 Tab，也不进入 TVBox 页。播放复用宿主视频播放器的直播模式：无进度条、无倍速，「线路」按钮切换清晰度，不记录播放进度。
+直播插件出现在**首页顶栏频道**（与短剧、长视频插件并列，自动建组时归入「直播」），不占底部 Tab，也不进入 TVBox 页。播放复用宿主视频播放器的直播模式：无进度条、无倍速，「线路」按钮切换清晰度，不记录播放进度。官方四个直播插件已在 manifest 声明 `homeGroup: {key:"live", label:"直播"}`，安装即自动成组（三端一致）；未声明的 `type:"live"` 插件在 Android 仍按类型自动折叠（≥2 个），iOS/桌面走手动一键按类型建组，旧宿主忽略该字段。
 
 必需能力（安装校验）：`play`。`detail` 为运行时必需（缺失时打开房间将报错）。可选：`home`、`category`、`search`、`danmaku`；仅声明了 `home` 的直播插件会出现在首页频道。
 
