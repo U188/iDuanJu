@@ -283,6 +283,35 @@ pub fn validate_manifest(m: &PluginManifest, files: &HashMap<String, String>) ->
             errs.push(format!("域名白名单格式无效：{}", d));
         }
     }
+    if let Some(ref login_url) = m.login_url {
+        match Url::parse(login_url.trim()) {
+            Ok(u) if u.scheme() == "https" && u.host_str().is_some() => {
+                if !DomainPolicy::new(&m.permissions.http).allows_url(u.as_str()) {
+                    errs.push(format!("loginUrl 域名未在 permissions.http 中声明：{}", u.host_str().unwrap_or_default()));
+                }
+            }
+            _ => errs.push("loginUrl 必须是合法的 https 地址".to_string()),
+        }
+    }
+    if let Some(ref rules) = m.permissions.cookie_share {
+        if !rules.is_empty() && m.permissions.login != Some(true) {
+            errs.push("声明 cookieShare 时必须同时声明 permissions.login: true".to_string());
+        }
+        for rule in rules {
+            if DomainRule::parse(&rule.from).is_none() || !m.permissions.http.iter().any(|d| d.eq_ignore_ascii_case(&rule.from)) {
+                errs.push(format!("cookieShare.from 必须在 permissions.http 白名单内：{}", rule.from));
+            }
+            if rule.to.is_empty() { errs.push("cookieShare.to 不能为空".to_string()); }
+            for target in &rule.to {
+                if DomainRule::parse(target).is_none() || !m.permissions.http.iter().any(|d| d.eq_ignore_ascii_case(target)) {
+                    errs.push(format!("cookieShare.to 必须在 permissions.http 白名单内：{}", target));
+                }
+            }
+            if rule.names.is_empty() || rule.names.len() > 30 || rule.names.iter().any(|n| n.trim().is_empty() || n.contains('*') || n.contains(' ') || n.contains(';')) {
+                errs.push("cookieShare.names 须包含 1–30 个明确的 Cookie 名称，不允许空值、空格或通配符 *".to_string());
+            }
+        }
+    }
     if compare_semver(&m.min_app_version, PLUGIN_COMPAT_VERSION) > 0 {
         errs.push(format!(
             "需要应用兼容版本 {} 或更高（当前 {}）",

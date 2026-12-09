@@ -138,6 +138,8 @@ impl CoreEngine {
             {
                 let mut s = self.store.write();
                 s.state.account_profiles.insert(pid.to_string(), prof.clone());
+                // 登录态改变后插件可能返回不同的分类树（如“官方关注”），清掉旧缓存避免登录后仍看不到新分类。
+                if let Some(pl) = s.state.plugins.iter_mut().find(|p| p.id == pid) { pl.cached_categories.clear(); }
                 let _ = s.save();
             }
             return Ok(json!({ "loggedIn": true, "profile": prof }));
@@ -145,6 +147,7 @@ impl CoreEngine {
         {
             let mut s = self.store.write();
             s.state.account_profiles.remove(pid);
+            if let Some(pl) = s.state.plugins.iter_mut().find(|p| p.id == pid) { pl.cached_categories.clear(); }
             let _ = s.save();
         }
         Ok(json!({ "loggedIn": false, "profile": Value::Null }))
@@ -168,6 +171,13 @@ impl CoreEngine {
         };
         let imported = import_raw_cookies(&dir, &target_url, cookies, &plugin.manifest.permissions.http)
             .map_err(|e| ("E_PARSE".into(), e))?;
+        {
+            let mut s = self.store.write();
+            if let Some(pl) = s.state.plugins.iter_mut().find(|p| p.id == pid) {
+                pl.cached_categories.clear();
+            }
+            let _ = s.save();
+        }
         self.push_log(pid, "OK", &format!("已手动导入 {} 条登录 Cookie", imported));
 
         // Verify login status via plugin's `accountProfile` if supported
@@ -599,6 +609,9 @@ impl CoreEngine {
         }
         let mut s = self.store.write();
         s.state.account_profiles.remove(pid);
+        if let Some(pl) = s.state.plugins.iter_mut().find(|p| p.id == pid) {
+            pl.cached_categories.clear();
+        }
         s.save().map_err(|e| ("E_INTERNAL".into(), e))?;
         Ok(json!(true))
     }
