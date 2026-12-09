@@ -210,6 +210,12 @@ struct PluginWebView: UIViewRepresentable {
     }
     func makeUIView(context: Context) -> WKWebView {
         let w = WKWebView(frame: .zero, configuration: PluginCF.configuration(pluginID))
+        // Plugin APIs are PC-web APIs: a mobile UA makes some sites branch to an
+        // H5 login and hand out mobile cookies the PC endpoints reject (e.g.
+        // Douyu `/member/login` → `m_*` on `.m.douyu.com` instead of PC `acf_*`).
+        // Same desktop-UA treatment as the music web login. The hidden CF-solve
+        // WebView keeps its own UA — clearance cookies are UA-bound.
+        w.customUserAgent = MusicWebLoginGuard.desktopUserAgent
         w.navigationDelegate = context.coordinator
         w.uiDelegate = context.coordinator
         w.load(URLRequest(url: url))

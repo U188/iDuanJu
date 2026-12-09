@@ -41,6 +41,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * so the user can complete the verification directly, then syncs the resulting session cookies & UA.
  */
 object SiteVerifyHost {
+    /**
+     * Plugin APIs are PC-web APIs, so the login WebView must present a desktop UA:
+     * several sites branch on UA and hand out a mobile/H5 cookie set to a mobile UA
+     * (e.g. Douyu `/member/login` → H5 `m_*` cookies on `.m.douyu.com`), which the
+     * PC endpoints the plugin calls reject as "未登陆". Same fix the music web
+     * login already applies via `MusicWebLoginGuard.DESKTOP_UA`.
+     */
+    const val DESKTOP_LOGIN_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
     data class Pending(
         val title: String,
         val url: String,
@@ -207,6 +217,10 @@ fun SiteVerifyHostOverlay() {
                         cm.setAcceptCookie(true)
                         cm.setAcceptThirdPartyCookies(this, true)
                         settings.javaScriptEnabled = true
+                        // Login flows only (title carries 登录): desktop UA so the site
+                        // issues the PC cookie set the plugin's APIs expect. Verification
+                        // (CF) flows keep the device UA — their clearance is UA-bound.
+                        if (req.title.contains("登录")) settings.userAgentString = SiteVerifyHost.DESKTOP_LOGIN_UA
                         settings.domStorageEnabled = true
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
