@@ -362,7 +362,9 @@ class PlayerSession internal constructor(
     }
 
     internal fun release() {
-        recordProgress(force = true)
+        if (mpvToken == 0L) recordProgress(force = true)
+        mpvToken = 0L
+        MpvProgressBus.sink = null
         listOf(loadJob, watchJob, stallJob, prefetchJob, streamsJob, pollJob, completedJob).forEach { it?.cancel() }
         player.removeListener(listener)
         seekExtractor.release()
@@ -672,6 +674,7 @@ class PlayerSession internal constructor(
 
     private fun play(ep: HGEpisode, p: Playable, startAt: Long) {
         if (BuildConfig.DEBUG && mpvLane(p, startAt)) return
+        if (mpvRoute(p, startAt)) return
         playable = p
         quality = p.quality
         status = ""
@@ -689,6 +692,25 @@ class PlayerSession internal constructor(
         watchFirstFrame()
         prefetch(ep)
         if (channelList) recordProgress(force = true)
+    }
+
+    private var mpvToken = 0L
+
+    /** MPV player: native DV P5 devices automatically, others only with 实验性 MPV 播放器 enabled. Exo state is left untouched. */
+    private fun mpvRoute(p: Playable, startAt: Long): Boolean {
+        if (live || queued || channelList || fixture || p.uri.startsWith("$CENC_SCHEME://")) return false
+        if (!runCatching { MpvPlayerActivity.eligible(IdjApp.instance.settings.experimentalMpv) }.getOrDefault(false)) return false
+        playable = p
+        quality = p.quality
+        player.stop()
+        val token = System.nanoTime().also { mpvToken = it }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        MpvProgressBus.sink = { t, pos, dur, _ ->
+            if (t == token) main.post { if (mpvToken == token) recordProgress(force = true, extPos = pos, extDur = dur) }
+        }
+        android.util.Log.i("IDJ-MPV", "route quality=${p.quality} startAt=$startAt")
+        MpvPlayerActivity.launch(ctx, p.uri, p.headers, startAt, token)
+        return true
     }
 
     /** MPV spike (debug only): debug.idj.mpvlane=1 hands the resolved address to the debug MpvLaneActivity. */
@@ -1180,7 +1202,7 @@ class PlayerSession internal constructor(
         }
     }
 
-    private fun recordProgress(force: Boolean) {
+    private fun recordProgress(force: Boolean, extPos: Long? = null, extDur: Long? = null) {
         if (queued || seriesId == PlayerFixture.COLOR_BARS) return
         val d = detail ?: return
         val ep = episode ?: return
@@ -1189,9 +1211,9 @@ class PlayerSession internal constructor(
             lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, 0.0, 0.0, now, ep.title, ep.page.orEmpty()))
             return
         }
-        if (!mediaReady || !(firstFrame || player.playbackState == Player.STATE_READY)) return
-        val pos = runCatching { player.currentPosition }.getOrDefault(clock.pos).coerceAtLeast(0L)
-        val dur = runCatching { player.duration.coerceAtLeast(0L) }.getOrDefault(clock.dur)
+        if (extPos == null && (!mediaReady || !(firstFrame || player.playbackState == Player.STATE_READY))) return
+        val pos = extPos ?: runCatching { player.currentPosition }.getOrDefault(clock.pos).coerceAtLeast(0L)
+        val dur = extDur ?: runCatching { player.duration.coerceAtLeast(0L) }.getOrDefault(clock.dur)
         lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, pos / 1000.0, dur / 1000.0, now))
         val pluginEp = com.iduanju.jiebudiao.core.plugin.PluginVideo.parseEp(ep.vid)
         if (pluginEp != null && pos > 0L) {

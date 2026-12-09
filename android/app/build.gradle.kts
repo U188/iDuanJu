@@ -155,8 +155,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(project(":core"))
-    // MPV spike (debug only, GPL-3.0, minSdk 25): built from source by android/third_party/mpv-build/build.sh
-    debugImplementation(files("debug-libs/mpv-android.aar"))
+    // MPV player (GPL-3.0 -> distributed APK is GPL-3.0, source offer required; minSdk 25, runtime-gated): built from pinned sources by android/third_party/mpv-build/build.sh
+    implementation(files("libs/mpv-android.aar"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui:1.9.4")
     implementation("androidx.compose.ui:ui-tooling-preview:1.9.4")

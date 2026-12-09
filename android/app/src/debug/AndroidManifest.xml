@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- MPV spike AAR declares minSdk 25; MpvLane checks SDK_INT >= 25 at runtime -->
-    <uses-sdk tools:overrideLibrary="com.edde746.mpv" />
     <application>
         <!-- Debug-only MPV lane (spike): started by PlayerSession when debug.idj.mpvlane=1 -->
         <activity android:name="com.iduanju.jiebudiao.debug.MpvLaneActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />

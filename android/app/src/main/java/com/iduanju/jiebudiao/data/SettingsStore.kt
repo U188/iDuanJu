@@ -40,6 +40,9 @@ class SettingsStore(ctx: Context) {
     /** Default ON: blocks TVBox JAR archives that bundle native .so / ELF binaries. */
     var blockTVBoxJarSo by mutableStateOf(sp.getBoolean("stv.tvbox.blockJarSo", true))
         private set
+    /** Default OFF: route non-DV-native devices through the MPV player (libplacebo DV reshape branch not yet verified on device). */
+    var experimentalMpv by mutableStateOf(sp.getBoolean("stv.player.experimentalMpv", false))
+        private set
     var homeOrder by mutableStateOf<List<String>>(readStringList(KEY_HOME_ORDER))
         private set
     var homeHidden by mutableStateOf<Set<String>>(readStringList(KEY_HOME_HIDDEN).toSet() - "hongguo")
@@ -56,6 +59,7 @@ class SettingsStore(ctx: Context) {
     var unlockedFolderIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    fun updateExperimentalMpv(on: Boolean) { experimentalMpv = on; sp.edit().putBoolean("stv.player.experimentalMpv", on).apply() }
     fun updateShowChannelsTab(on: Boolean) { showChannelsTab = on; sp.edit().putBoolean("stv.home.showChannels", on).apply() }
     fun updateShowMangaTab(on: Boolean) { showMangaTab = on; sp.edit().putBoolean("stv.home.showManga", on).apply() }
     fun updateShowNovelTab(on: Boolean) { showNovelTab = on; sp.edit().putBoolean("stv.home.showNovel", on).apply() }
@@ -135,6 +139,7 @@ class SettingsStore(ctx: Context) {
         enableCMS = sp.getBoolean("stv.sources.enableCMS", false)
         allowTVBoxJar = sp.getBoolean("stv.tvbox.allowJar", false)
         blockTVBoxJarSo = sp.getBoolean("stv.tvbox.blockJarSo", true)
+        experimentalMpv = sp.getBoolean("stv.player.experimentalMpv", false)
         homeOrder = readStringList(KEY_HOME_ORDER)
         homeHidden = readStringList(KEY_HOME_HIDDEN).toSet() - "hongguo"
         homeFolders = readFolders()
