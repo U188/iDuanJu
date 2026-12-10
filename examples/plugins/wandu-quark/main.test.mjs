@@ -82,6 +82,7 @@ test('play requests a fresh anonymous Quark URL and returns media headers', asyn
   assert.equal(stream.streams[0].url, 'https://dl-c.example.com/video.mp4');
   assert.equal(stream.streams[0].format, 'mp4');
   assert.equal(stream.streams[0].headers.Referer, 'https://pan.quark.cn/');
+  assert.deepEqual(JSON.parse(JSON.stringify(stream.streams[0].proxy)), { parallelRange: { connections: 16, blockBytes: 1048576 } });
 });
 
 test('play accepts the current Quark HLS video_preview response', async () => {
@@ -97,7 +98,25 @@ test('play accepts the current Quark HLS video_preview response', async () => {
   assert.match(stream.streams[0].url, /media\.m3u8/);
 });
 
-test('play prefers the current rich preview direct file URL and keeps preview fallback', async () => {
+test('play keeps HLS as fallback while resolving the download URL concurrently', async () => {
+  const { instance } = plugin(request => {
+    if (request.url.includes('/share/sharepage/video_preview')) {
+      return { status: 200, body: { code: 0, data: { play_info: { url: 'https://video-play-zb.drive.quark.cn/share/video/media.m3u8?auth_key=x' } } } };
+    }
+    if (request.url.includes('/file/download')) {
+      return { status: 200, body: { code: 0, data: [{ download_url: 'https://dl-c.example.com/download.mp4' }] } };
+    }
+    if (request.url.includes('/rich_text/preview')) return { status: 200, body: { code: 200, data: {} } };
+    throw new Error('Unexpected request: ' + request.url);
+  });
+  const result = await instance.play({ episodeId: JSON.stringify({ pwdId: 'share123', stoken: 'st-1', fid: 'file-1', fidToken: 'ft-1', name: '第01集.mp4' }) });
+  assert.equal(result.streams.length, 2);
+  assert.equal(result.streams[0].url, 'https://dl-c.example.com/download.mp4');
+  assert.equal(result.streams[0].format, 'mp4');
+  assert.equal(result.streams[1].format, 'hls');
+});
+
+test('play resolves original and preview concurrently and prefers the parallel-range MP4', async () => {
   const { instance, calls } = plugin(request => {
     if (request.url.includes('/share/sharepage/rich_text/preview')) {
       return { status: 200, body: { code: 0, data: { download_url: 'https://dl-c.example.com/original.mp4' } } };
@@ -109,10 +128,31 @@ test('play prefers the current rich preview direct file URL and keeps preview fa
   });
   const result = await instance.play({ episodeId: JSON.stringify({ pwdId: 'share123', stoken: 'st-1', fid: 'file-1', fidToken: 'ft-1', name: '第01集.mkv' }) });
   assert.equal(result.streams.length, 2);
-  assert.match(result.streams[0].url, /video-play-zb\.drive\.quark\.cn/);
-  assert.equal(result.streams[0].format, 'hls');
-  assert.equal(result.streams[1].url, 'https://dl-c.example.com/original.mp4');
-  assert.equal(result.streams[1].format, 'mp4');
+  assert.equal(result.streams[0].url, 'https://dl-c.example.com/original.mp4');
+  assert.equal(result.streams[0].format, 'mp4');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.streams[0].proxy.parallelRange)), { connections: 16, blockBytes: 1048576 });
+  assert.match(result.streams[1].url, /video-play-zb\.drive\.quark\.cn/);
+  assert.equal(result.streams[1].format, 'hls');
   assert.equal(result.streams[1].headers.Origin, 'https://vt.quark.cn');
+  assert.ok(calls.some(request => request.url.includes('/share/sharepage/video_preview')));
   assert.ok(calls.some(request => request.url.includes('/share/sharepage/rich_text/preview')));
+});
+
+test('play starts the original-file and primary preview requests in the same phase', async () => {
+  const calls = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const { instance } = plugin(async request => {
+    if (request.url.includes('/share/sharepage/video_preview') || request.url.includes('/share/sharepage/rich_text/preview')) {
+      calls.push(request.url);
+      if (calls.length === 2) release();
+      await gate;
+      if (request.url.includes('/rich_text/preview')) return { status: 200, body: { code: 0, data: { download_url: 'https://dl-c.example.com/original.mp4' } } };
+      return { status: 200, body: { code: 0, data: { play_info: { url: 'https://video-play-zb.drive.quark.cn/share/video/media.m3u8?auth_key=x' } } } };
+    }
+    throw new Error('Unexpected request: ' + request.url);
+  });
+  const result = await instance.play({ episodeId: JSON.stringify({ pwdId: 'share123', stoken: 'st-1', fid: 'file-1', fidToken: 'ft-1', name: '第01集.mp4' }) });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.streams.map(stream => stream.format))), ['mp4', 'hls']);
 });

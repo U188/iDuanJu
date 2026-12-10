@@ -204,16 +204,20 @@ async function resolveDownloads(episode) {
   const push = (url, headers, name) => {
     if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) return;
     seen.add(url);
+    const format = /\.m3u8(?:[?#]|$)/i.test(url) ? 'hls' : 'mp4';
     streams.push({
       name,
       url,
-      format: /\.m3u8(?:[?#]|$)/i.test(url) ? 'hls' : 'mp4',
+      format,
       headers: Object.assign({
         'User-Agent': QUARK_UA,
         Accept: '*/*',
         Referer: 'https://vt.quark.cn/',
         Origin: 'https://vt.quark.cn',
       }, headers || {}),
+      // Quark may throttle a single anonymous file connection. Hosts without
+      // parallel Range support safely ignore this declaration.
+      ...(format === 'mp4' ? { proxy: { parallelRange: { connections: 16, blockBytes: 1048576 } } } : {}),
     });
   };
   const baseParams = {
@@ -225,7 +229,7 @@ async function resolveDownloads(episode) {
     stoken: episode.stoken,
   };
 
-  for (const [base, fr, site] of QUARK_PREVIEW) {
+  const previewRequest = async ([base, fr, site]) => {
     const params = Object.assign({}, baseParams, {
       fr,
       resolution: 'low,normal,high,super,2k,4k',
@@ -233,9 +237,10 @@ async function resolveDownloads(episode) {
     });
     try {
       const data = await requestJson(base + '/share/sharepage/video_preview?' + query(params), {
+        timeout: 7000,
         headers: { Referer: site + '/', Origin: site, 'x-clouddrive-st': 'null' },
       });
-      if (data.code !== 0) continue;
+      if (data.code !== 0) return;
       const playUrl = data.data && data.data.play_info && data.data.play_info.url;
       if (playUrl && /^https?:\/\//i.test(playUrl)) {
         push(playUrl, { Referer: site + '/', Origin: site }, '夸克预览');
@@ -250,34 +255,51 @@ async function resolveDownloads(episode) {
       const direct = candidates.find(url => /drive\.quark\.cn|dl-c-/i.test(url) && !/\.m3u8(?:[?#]|$)/i.test(url));
       if (direct) push(direct, { Referer: site + '/', Origin: site }, '夸克备用');
     } catch (_) {}
+  };
+
+  const originalRequest = async () => {
+    try {
+      const data = await requestJson('https://drive.quark.cn/1/clouddrive/share/sharepage/rich_text/preview?' + query(baseParams), {
+        timeout: 7000,
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          Referer: 'https://vt.quark.cn/',
+          Origin: 'https://vt.quark.cn',
+          'x-clouddrive-st': 'null',
+        },
+      });
+      const direct = data.data && data.data.download_url;
+      if (direct) push(direct, {}, '夸克原文件');
+    } catch (_) {}
+  };
+
+  const downloadRequest = async () => {
+    try {
+      const data = await requestJson(QUARK_API + '/file/download?pr=pc&fr=pc', {
+        method: 'POST',
+        timeout: 7000,
+        body: JSON.stringify({ fids: [episode.fid], fids_token: [episode.fidToken], pwd_id: episode.pwdId, stoken: episode.stoken }),
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+      const item = data && data.data && data.data[0];
+      if (item && item.download_url) push(item.download_url, { Referer: 'https://pan.quark.cn/' }, '夸克下载');
+    } catch (_) {}
+  };
+
+  // The original file can use host-side parallel Range, while the preview
+  // endpoint remains a compatible HLS fallback. Fetch both in the same phase
+  // so one slow endpoint does not serialize the other.
+  await Promise.all([previewRequest(QUARK_PREVIEW[0]), originalRequest(), downloadRequest()]);
+
+  // Prefer the MP4 original so compatible hosts can use parallel Range. HLS
+  // remains immediately available as the next stream when that route fails.
+  streams.sort((a, b) => Number(a.format !== 'mp4') - Number(b.format !== 'mp4'));
+
+  if (!streams.some(stream => stream.format === 'mp4') && !streams.some(stream => stream.format === 'hls')) {
+    await Promise.all(QUARK_PREVIEW.slice(1).map(previewRequest));
   }
 
-  // Keep the original file URL as a fallback. The Python TVBox source wraps
-  // this response in its local Range proxy; direct players handle the
-  // video_preview URL more reliably, so this stream is intentionally second.
-  try {
-    const data = await requestJson('https://drive.quark.cn/1/clouddrive/share/sharepage/rich_text/preview?' + query(baseParams), {
-      headers: {
-        Accept: 'application/json, text/plain, */*',
-        Referer: 'https://vt.quark.cn/',
-        Origin: 'https://vt.quark.cn',
-        'x-clouddrive-st': 'null',
-      },
-    });
-    const direct = data.data && data.data.download_url;
-    if (direct) push(direct, {}, '夸克原文件');
-  } catch (_) {}
-
-  if (streams.length) return streams;
-
-  const data = await requestJson(QUARK_API + '/file/download?pr=pc&fr=pc', {
-    method: 'POST',
-    body: JSON.stringify({ fids: [episode.fid], fids_token: [episode.fidToken], pwd_id: episode.pwdId, stoken: episode.stoken }),
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
-  });
-  const item = data && data.data && data.data[0];
-  if (!item || !item.download_url) throw host.error('E_NOT_FOUND', '夸克未返回可播放直链');
-  push(item.download_url, { Referer: 'https://pan.quark.cn/' }, '夸克下载');
+  if (!streams.length) throw host.error('E_NOT_FOUND', '夸克未返回可播放直链');
   return streams;
 }
 
