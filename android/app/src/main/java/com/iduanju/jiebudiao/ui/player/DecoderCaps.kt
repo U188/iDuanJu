@@ -8,6 +8,24 @@ import com.iduanju.jiebudiao.core.hongguo.HGStream
  * handle 1080p HEVC. Pick the best stream a local decoder reports it can play at its size and ~30 fps.
  */
 object DecoderCaps {
+    /** A/B switch: fill in missing ColorInfo for Dolby Vision (webhtv ExoUtil.asHdr10 approach). */
+    @Volatile @JvmStatic var dvPipeline: Boolean = true
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    internal fun withDvColorInfo(f: androidx.media3.common.Format): androidx.media3.common.Format {
+        if (f.sampleMimeType != androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION) return f
+        val ci = f.colorInfo
+        if (ci != null && ci.colorSpace != androidx.media3.common.Format.NO_VALUE &&
+            ci.colorTransfer != androidx.media3.common.Format.NO_VALUE &&
+            ci.colorRange != androidx.media3.common.Format.NO_VALUE) return f
+        val b = ci?.buildUpon() ?: androidx.media3.common.ColorInfo.Builder()
+        if (ci == null || ci.colorSpace == androidx.media3.common.Format.NO_VALUE) b.setColorSpace(androidx.media3.common.C.COLOR_SPACE_BT2020)
+        if (ci == null || ci.colorRange == androidx.media3.common.Format.NO_VALUE) b.setColorRange(androidx.media3.common.C.COLOR_RANGE_LIMITED)
+        if (ci == null || ci.colorTransfer == androidx.media3.common.Format.NO_VALUE) b.setColorTransfer(androidx.media3.common.C.COLOR_TRANSFER_ST2084)
+        val out = f.buildUpon().setColorInfo(b.build()).build()
+        android.util.Log.i("idj", "DV colorInfo patched codecs=${f.codecs} -> ${out.colorInfo}")
+        return out
+    }
     private val infos by lazy { runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder } }.getOrDefault(emptyList()) }
     private val memo = HashMap<String, Boolean>()
 
@@ -33,6 +51,30 @@ object DecoderCaps {
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(false)
                     .build()
+
+            override fun buildVideoRenderers(
+                ctx: android.content.Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                eventHandler: android.os.Handler,
+                eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener,
+                allowedVideoJoiningTimeMs: Long,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                val tmp = java.util.ArrayList<androidx.media3.exoplayer.Renderer>()
+                super.buildVideoRenderers(ctx, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
+                    eventHandler, eventListener, allowedVideoJoiningTimeMs, tmp)
+                if (!dvPipeline) { out.addAll(tmp); return }
+                for (r in tmp) {
+                    out.add(
+                        if (r.javaClass == androidx.media3.exoplayer.video.MediaCodecVideoRenderer::class.java)
+                            DvColorInfoVideoRenderer(ctx, codecAdapterFactory, mediaCodecSelector, allowedVideoJoiningTimeMs,
+                                enableDecoderFallback, eventHandler, eventListener)
+                        else r,
+                    )
+                }
+            }
         }
             .setEnableDecoderFallback(true)
             .setAllowedVideoJoiningTimeMs(5_000L)
