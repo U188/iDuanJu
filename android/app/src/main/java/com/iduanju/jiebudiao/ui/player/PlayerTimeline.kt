@@ -101,6 +101,7 @@ private fun ScrubTrack(clock: PlaybackClock, thick: Boolean, preview: SeekPrevie
         val d = clock.dur
         val frac = (drag ?: if (d > 0) clock.pos.toFloat() / d else 0f).coerceIn(0f, 1f)
         val buf = (if (d > 0) clock.buffered.toFloat() / d else 0f).coerceIn(0f, 1f)
+        val bufStart = (if (d > 0) clock.bufferedStart.toFloat() / d else 0f).coerceIn(0f, buf)
         val g = grow.value
         val h = (if (thick) 4.5.dp.toPx() + 3.5.dp.toPx() * g else 3.5.dp.toPx() + 3.5.dp.toPx() * g)
         val knob = (if (thick) 6.dp.toPx() + 3.dp.toPx() * g else 5.dp.toPx() + 3.dp.toPx() * g)
@@ -108,7 +109,7 @@ private fun ScrubTrack(clock: PlaybackClock, thick: Boolean, preview: SeekPrevie
         val r = CornerRadius(h / 2f, h / 2f)
         val top = cy - h / 2f
         drawRoundRect(Color.White.copy(0.22f), Offset(0f, top), Size(size.width, h), r)
-        if (buf > 0f) drawRoundRect(Color.White.copy(0.42f), Offset(0f, top), Size(size.width * buf, h), r)
+        if (buf > bufStart) drawRoundRect(Color.White.copy(0.42f), Offset(size.width * bufStart, top), Size(size.width * (buf - bufStart), h), r)
         if (frac > 0f) drawRoundRect(Color.White, Offset(0f, top), Size(maxOf(h, size.width * frac), h), r)
         val x = (size.width * frac).coerceIn(knob, (size.width - knob).coerceAtLeast(knob))
         if (g > 0.01f) drawCircle(Color.White.copy(0.18f * g), knob * 2f, Offset(x, cy))

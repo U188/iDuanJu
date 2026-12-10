@@ -29,6 +29,7 @@ import com.edde746.mpv.MpvPlayer
 import com.edde746.mpv.PropertyChange
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Executors
 
 /**
  * libmpv (GPL-3.0) behind the media3 Player interface, so PlayerView / seek bar / gestures / PlayerSession listeners
@@ -60,13 +61,27 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
         return if (durMs > 0) est.coerceAtMost(durMs) else est
     }
     @Volatile private var durMs = C.TIME_UNSET
-    @Volatile private var cacheSec = 0.0
+    @Volatile private var cacheEndMs = 0L
+    @Volatile private var cacheStartMs = 0L
+    val bufferedStartPositionMs: Long get() = cacheStartMs
     @Volatile private var waitingCache = false
     @Volatile private var seeking = false
+    @Volatile private var seekTargetMs = -1L
+    @Volatile private var seekStartedAtMs = 0L
     @Volatile private var eof = false
     @Volatile private var width = 0
     @Volatile private var height = 0
     @Volatile private var par = 1f // pixel aspect = (dw/dh)/(w/h), from mpv's display size
+    @Volatile private var videoCodec: String? = null
+    @Volatile private var videoTransfer: String? = null
+    @Volatile private var videoPrimaries: String? = null
+    @Volatile private var outputPrimaries: String? = null
+    @Volatile private var outputGamma: String? = null
+    @Volatile private var audioCodec: String? = null
+    @Volatile private var audioChannels = 0
+    @Volatile private var fps = 0f
+    @Volatile private var hwdecCurrent: String? = null
+    @Volatile private var dvProfile = 0
     @Volatile private var speed = 1f
     @Volatile private var tracks: Tracks = Tracks.EMPTY
     private var trackParams: TrackSelectionParameters = TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT
@@ -74,6 +89,8 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
     private var firstFrameSent = false
     private var newFrame = false
     @Volatile private var proxy: MpvHttpProxy? = null
+    private var lastDiagAtMs = 0L
+    private var loadStartedAtMs = 0L
 
     override fun getState(): State {
         val cmds = Player.Commands.Builder().addAll(
@@ -96,7 +113,7 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
         return b.setPlaylist(listOf(item)).setPlaybackState(state)
             .setIsLoading(waitingCache)
             .setContentPositionMs { livePos() }
-            .setContentBufferedPositionMs { posMs + (cacheSec * 1000).toLong() }
+            .setContentBufferedPositionMs { cacheEndMs.coerceAtLeast(livePos()).let { if (durMs > 0) it.coerceAtMost(durMs) else it } }
             .setVideoSize(if (width > 0) VideoSize(width, height, par) else VideoSize.UNKNOWN)
             .setNewlyRenderedFirstFrame(newFrame)
             .build()
@@ -106,23 +123,40 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
     private var pendingLoad: (() -> Unit)? = null
 
     /** Replaces setMediaSource for the MPV route. */
-    fun load(url: String, headers: Map<String, String>, startMs: Long, lan: Boolean = true, hls: Boolean = false, live: Boolean = false) {
+    fun prewarm() {
+        h.post {
+            if (released || mpv != null) return@post
+            runCatching { create().also { mpv = it } }
+                .onFailure { Log.w(TAG, "native prewarm failed; will retry on load", it) }
+        }
+    }
+
+    fun load(url: String, headers: Map<String, String>, startMs: Long, lan: Boolean = true, hls: Boolean = false, live: Boolean = false, parallelConnections: Int = 0, parallelBlockBytes: Int = 0) {
         loaded = true; eof = false; width = 0; height = 0; posMs = startMs.coerceAtLeast(0L); firstFrameSent = false
+        loadStartedAtMs = android.os.SystemClock.elapsedRealtime()
+        seeking = false; seekTargetMs = -1L
+        cacheStartMs = startMs.coerceAtLeast(0L); cacheEndMs = cacheStartMs
         // Hide any stale buffer from the previous session until the first correctly-sized frame arrives.
         main.post { textureView?.alpha = 0f }
         h.post {
+            val p = mpv ?: create().also { mpv = it }
             proxy?.close(); proxy = null
-            val px = if (MpvHttpProxy.eligible(url, hls, live)) runCatching { MpvHttpProxy(url, headers, lan) }
+            val px = if (MpvHttpProxy.eligible(url, hls, live) && parallelConnections > 1) runCatching { MpvHttpProxy(url, headers, lan, parallelConnections, parallelBlockBytes) }
                 .onFailure { Log.w(TAG, "proxy start failed, direct", it) }.getOrNull() else null
             proxy = px
             @Suppress("NAME_SHADOWING") val url = px?.url ?: url
             @Suppress("NAME_SHADOWING") val headers = if (px != null) emptyMap() else headers
-            val p = mpv ?: create().also { mpv = it }
             surface?.let { presize(p); p.attachSurfaces(it, null, ++generation, 0L); p.setProperty("vid", "auto") }
             if (headers.isNotEmpty()) p.setProperty("http-header-fields", headers.entries.joinToString(",") { "${it.key}: ${it.value}".replace(",", "\\,") })
             p.setProperty("start", if (startMs > 0) "%.3f".format(startMs / 1000.0) else "none")
             p.setProperty("pause", !playWhenReady)
-            val go: () -> Unit = { p.command("loadfile", url); Log.i(TAG, "load startMs=$startMs headers=${headers.keys} surface=${surface != null}") }
+            val go: () -> Unit = {
+                p.setProperty("speed", speed.toDouble())
+                p.command("loadfile", url)
+                Log.i(TAG, "load startMs=$startMs headers=${headers.keys} surface=${surface != null}")
+            }
+            h.removeCallbacks(::poll)
+            h.postDelayed(::poll, POLL_MS)
             if (surface != null) go() else {
                 // Without a surface the decoder initialises against NULL and only recovers on a later vid reinit (~15 s).
                 pendingLoad = go
@@ -134,10 +168,15 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
 
     private fun create(): MpvPlayer {
         val nativeP5 = hasNativeP5()
-        val opts = GpuVoPolicy.dvDecoderOptions("auto", displaySupportsDv = false, doviProfile = 5, nativeP5Decoder = nativeP5)
-        val reshape = GpuVoPolicy.needsDvReshaping(5, "auto", nativeP5, softwareDecode = false)
+        val displaySupportsDv = displaySupportsDolbyVision()
+        // On a DV-capable display, use the same native DV decoder path that Exo uses and that
+        // the earlier MPV spike verified as color-correct. Only reshape P5 with libplacebo when
+        // the device cannot natively decode/display DV.
+        val routeNativeP5 = nativeP5 && displaySupportsDv
+        val opts = GpuVoPolicy.dvDecoderOptions("auto", displaySupportsDv, doviProfile = 5, nativeP5Decoder = nativeP5)
+        val reshape = GpuVoPolicy.needsDvReshaping(5, "auto", routeNativeP5, softwareDecode = !routeNativeP5)
         val vo = GpuVoPolicy.targetFor(if (reshape) setOf(GpuVoPolicy.REASON_DV_RESHAPE) else emptySet()) ?: "gpu-next"
-        Log.i(TAG, "route nativeP5=$nativeP5 dolby_vision=${opts.dolbyVision} reshape=$reshape vo=$vo")
+        Log.i(TAG, "route nativeP5Candidate=$nativeP5 displaySupportsDv=$displaySupportsDv routeNativeP5=$routeNativeP5 dolby_vision=${opts.dolbyVision} reshape=$reshape vo=$vo")
         val p = MpvPlayer.create(ctx, this, hookTimeoutMillis = 3_000) {
             setOption("vo", vo)
             setOption("gpu-context", "android")
@@ -160,7 +199,6 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
             setOption("framedrop", "decoder+vo")
             setOption("msg-level", "all=warn")
         }
-        h.postDelayed(::poll, POLL_MS)
         return p
     }
 
@@ -168,24 +206,50 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
         val p = mpv ?: return
         runCatching {
             p.getDouble("time-pos")?.let { if (!seeking) { posMs = (it * 1000).toLong(); posAt = android.os.SystemClock.elapsedRealtime() } }
+            if (seeking && android.os.SystemClock.elapsedRealtime() - seekStartedAtMs > SEEK_TIMEOUT_MS) {
+                Log.w(TAG, "seek timeout targetMs=$seekTargetMs posMs=$posMs")
+                seeking = false; seekTargetMs = -1L
+            }
             p.getDouble("duration")?.let { durMs = (it * 1000).toLong() }
-            cacheSec = p.getDouble("demuxer-cache-duration") ?: 0.0
+            // demuxer-cache-time is an absolute end timestamp; duration alone is not necessarily forward of pos.
+            cacheEndMs = ((p.getDouble("demuxer-cache-time") ?: livePos() / 1000.0) * 1000.0).toLong().coerceAtLeast(0L)
+            cacheStartMs = livePos().coerceAtMost(cacheEndMs)
             waitingCache = p.getFlag("paused-for-cache") == true
             eof = p.getFlag("eof-reached") == true
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            if (nowElapsed - lastDiagAtMs >= DIAG_INTERVAL_MS) {
+                lastDiagAtMs = nowElapsed
+                Log.i(TAG, "diag speed=$speed ao=${p.getString("current-ao") ?: "?"} " +
+                    "cacheSpeed=${p.getInt("cache-speed") ?: -1}Bps pausedForCache=$waitingCache " +
+                    "drop=${p.getInt("frame-drop-count") ?: -1}/${p.getInt("decoder-frame-drop-count") ?: -1} " +
+                    "posMs=${livePos()} cacheEndMs=$cacheEndMs seek=$seeking")
+            }
             val w = p.getInt("video-params/w") ?: 0; val hh = p.getInt("video-params/h") ?: 0
             if (w > 0 && hh > 0) {
                 width = w; height = hh
                 val dw = p.getInt("dwidth") ?: w; val dh = p.getInt("dheight") ?: hh
                 par = if (dw > 0 && dh > 0) (dw.toFloat() / dh) / (w.toFloat() / hh) else 1f
             }
+            videoTransfer = p.getString("video-params/transfer") ?: p.getString("video-params/gamma")
+            videoPrimaries = p.getString("video-params/primaries")
+            outputPrimaries = p.getString("video-out-params/primaries")
+            outputGamma = p.getString("video-out-params/gamma")
+            fps = (p.getDouble("estimated-vf-fps") ?: p.getDouble("container-fps") ?: 0.0).toFloat()
+            hwdecCurrent = p.getString("hwdec-current")
+            p.getInt("video-params/dolby-vision-profile")?.takeIf { it in 4..10 }?.let { dvProfile = it }
             val now = System.currentTimeMillis()
-            if (now - lastTrackRead >= 1_000) { lastTrackRead = now; tracks = readTracks(p) }
+            if (now - lastTrackRead >= 1_000) {
+                lastTrackRead = now
+                tracks = readTracks(p)
+                readSelectedTrackInfo(p)
+            }
         }
         main.post {
             if (released) return@post
             if (!firstFrameSent && width > 0 && aspectSettled()) {
                 textureView?.alpha = 1f
                 // SimpleBasePlayer turns a one-shot newlyRenderedFirstFrame into Listener.onRenderedFirstFrame.
+                Log.i(TAG, "first-frame elapsedMs=${(android.os.SystemClock.elapsedRealtime() - loadStartedAtMs).coerceAtLeast(0L)} startMs=$posMs")
                 firstFrameSent = true; newFrame = true; invalidateState(); newFrame = false
             } else invalidateState()
         }
@@ -202,8 +266,12 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         val target = positionMs.coerceAtLeast(0L)
         posMs = target; seeking = true; eof = false
+        seekTargetMs = target
+        seekStartedAtMs = android.os.SystemClock.elapsedRealtime()
+        Log.i(TAG, "seek request targetMs=$target fromMs=${livePos()}")
         h.post {
-            mpv?.command("seek", "%.3f".format(target / 1000.0), "absolute")
+            runCatching { mpv?.command("seek", "%.3f".format(target / 1000.0), "absolute+keyframes") }
+                .onFailure { seeking = false; seekTargetMs = -1L; Log.w(TAG, "seek failed", it); invalidateState() }
         }
         return Futures.immediateVoidFuture()
     }
@@ -213,12 +281,16 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
         val now = livePos()
         posMs = now; posAt = android.os.SystemClock.elapsedRealtime()
         speed = playbackParameters.speed
-        h.post {
-            mpv?.setProperty("speed", playbackParameters.speed.toDouble())
-            // Flush audio already filtered at the old speed; otherwise mpv drops ~1s of frames to resync.
-            if (!eof) mpv?.command("seek", "0", "relative+exact")
-        }
+        h.removeCallbacks(applySpeedRunnable)
+        pendingSpeed = playbackParameters.speed
+        h.postDelayed(applySpeedRunnable, SPEED_COALESCE_MS)
         return Futures.immediateVoidFuture()
+    }
+
+    @Volatile private var pendingSpeed = 1f
+    private val applySpeedRunnable = Runnable {
+        runCatching { mpv?.setProperty("speed", pendingSpeed.toDouble()) }
+            .onFailure { Log.w(TAG, "speed apply failed", it) }
     }
 
     /** mpv track-list → media3 Tracks; one group per mpv track, group id "mpv:<type>:<id>". */
@@ -243,6 +315,57 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
         }
         return if (groups.isEmpty()) Tracks.EMPTY else Tracks(groups)
     }
+
+    private fun readSelectedTrackInfo(p: MpvPlayer) {
+        val n = p.getInt("track-list/count") ?: 0
+        var vc: String? = null
+        var ac: String? = null
+        var channels = 0
+        var profile = 0
+        for (i in 0 until n) {
+            val pre = "track-list/$i/"
+            if (p.getFlag(pre + "selected") != true) continue
+            when (p.getString(pre + "type")) {
+                "video" -> {
+                    vc = p.getString(pre + "codec")
+                    profile = p.getInt(pre + "dolby-vision-profile") ?: TechTags.dolbyProfileOf(vc)
+                }
+                "audio" -> { ac = p.getString(pre + "codec"); channels = p.getInt(pre + "demux-channel-count") ?: 0 }
+            }
+        }
+        videoCodec = vc
+        dvProfile = profile
+        audioCodec = ac
+        audioChannels = channels
+    }
+
+    fun techTags(quality: String?): TechTags {
+        val dolbyVision = videoCodec?.startsWith("dv", ignoreCase = true) == true || videoCodec?.startsWith("dav1", ignoreCase = true) == true
+        val transfer = videoTransfer.orEmpty().lowercase()
+        val primaries = videoPrimaries.orEmpty().lowercase()
+        val range = when {
+            dolbyVision -> when (dvProfile) { 8 -> "DV P8.1"; in 4..10 -> "DV P$dvProfile"; else -> "Dolby Vision" }
+            "hlg" in transfer -> "HLG"
+            "pq" in transfer || "st2084" in transfer -> "HDR10"
+            else -> "SDR"
+        }
+        val codec = when {
+            dolbyVision && (videoCodec.orEmpty().startsWith("dvhe") || videoCodec.orEmpty().startsWith("dvh")) -> "HEVC"
+            dolbyVision -> "AV1"
+            videoCodec?.contains("hevc", true) == true || videoCodec?.contains("h265", true) == true -> "HEVC"
+            videoCodec?.contains("h264", true) == true || videoCodec?.contains("avc", true) == true -> "H.264"
+            videoCodec?.contains("av1", true) == true -> "AV1"
+            else -> null
+        }
+        val res = quality?.takeIf { Regex("\\d{3,4}[pP]").matches(it) }?.uppercase()
+            ?: height.takeIf { it > 0 }?.let { "${it}P" }
+        val audio = TechTags.audioName(audioCodec)?.let { name -> if (audioChannels > 0) "$name $audioChannels.0" else name }
+        val rate = fps.takeIf { it >= 48 }?.toInt()
+        return TechTags(res, range, codec, audio, rate, dvProfile)
+    }
+
+    fun decoderInfo(): String = hwdecCurrent ?: "software / unresolved"
+    fun outputColorInfo(): String = "${outputPrimaries ?: "?"}/${outputGamma ?: "?"}"
 
     override fun handleSetTrackSelectionParameters(trackSelectionParameters: TrackSelectionParameters): ListenableFuture<*> {
         trackParams = trackSelectionParameters
@@ -368,7 +491,7 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
     override fun onPropertyChange(change: PropertyChange) {}
     override fun onEvent(event: MpvEvent) {
         when {
-            event is MpvEvent.PlaybackRestart -> seeking = false
+            event is MpvEvent.PlaybackRestart -> { seeking = false; seekTargetMs = -1L }
             event is MpvEvent.LogMessage -> { val l = event.toString(); if (l.contains("error", true)) Log.i(TAG, "mpv $l") }
         }
     }
@@ -376,7 +499,54 @@ class MpvMediaPlayer(private val ctx: Context) : SimpleBasePlayer(Looper.getMain
     companion object {
         const val TAG = "IDJ-MPV"
         private const val POLL_MS = 250L
+        private const val DIAG_INTERVAL_MS = 1_000L
+        private const val SPEED_COALESCE_MS = 24L
+        private const val SEEK_TIMEOUT_MS = 15_000L
+        private const val WARM_TTL_MS = 60_000L
+        private val warmLock = Any()
+        private val warmExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "mpv-warm").apply { isDaemon = true } }
+        private val warmMain = Handler(Looper.getMainLooper())
+        private var warmed: MpvMediaPlayer? = null
+        private var warming = false
+        private var warmGeneration = 0L
+
+        fun prewarmPool(ctx: Context) {
+            synchronized(warmLock) {
+                if (warming || warmed != null) return
+                warming = true
+            }
+            warmExecutor.execute {
+                val candidate = runCatching { MpvMediaPlayer(ctx.applicationContext).also { it.prewarm() } }.getOrNull()
+                synchronized(warmLock) {
+                    if (candidate != null && warmed == null) {
+                        warmed = candidate
+                        val generation = ++warmGeneration
+                        warmMain.postDelayed({
+                            val expire = synchronized(warmLock) {
+                                if (warmGeneration == generation && warmed === candidate) { warmed = null; true } else false
+                            }
+                            if (expire) candidate.release()
+                        }, WARM_TTL_MS)
+                    } else candidate?.release()
+                    warming = false
+                }
+            }
+        }
+
+        fun acquire(ctx: Context): MpvMediaPlayer = synchronized(warmLock) {
+            warmGeneration++
+            warmed.also { warmed = null } ?: MpvMediaPlayer(ctx.applicationContext)
+        }
+
         fun hasNativeP5(): Boolean = runCatching { GpuVoPolicy.nativeDvDecoder(MediaCodecQuery.dvDecoderCandidates, 5) != null }.getOrDefault(false)
+
+        private fun MpvMediaPlayer.displaySupportsDolbyVision(): Boolean = runCatching {
+            val manager = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+                ?: return@runCatching false
+            val display = manager.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return@runCatching false
+            android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in
+                (display.hdrCapabilities?.supportedHdrTypes ?: intArrayOf())
+        }.getOrDefault(false)
 
         /** Opt-in only until stalls are fixed and verified on device; native DV P5 auto-route disabled. */
         fun eligible(experimentalOptIn: Boolean): Boolean = android.os.Build.VERSION.SDK_INT >= 25 && experimentalOptIn

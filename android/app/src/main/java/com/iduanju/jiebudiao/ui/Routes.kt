@@ -15,4 +15,7 @@ object Routes {
 
     /** 继续观看: straight into the player at the recorded episode (live: the last channel). */
     fun resume(p: WatchProgress): String = player(p.seriesId, p.episodeNumber)
+
+    /** Force the selected episode to start at zero without deleting its saved watch progress. */
+    fun fromBeginning(sid: String, ep: Int): String = "playerFromStart/${Uri.encode(sid)}/$ep"
 }

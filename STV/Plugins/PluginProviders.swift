@@ -745,7 +745,7 @@ struct JSVideoProvider: SiteProvider {
             let parallelConns: Int = {
                 guard let pr = (st["proxy"] as? [String: Any])?["parallelRange"] as? [String: Any],
                       let n = pr["connections"] as? NSNumber else { return 0 }
-                return min(max(n.intValue, 0), 12)
+                return min(max(n.intValue, 0), 16)
             }()
             streams.append(HGStream(streamId: "p\(i)", quality: PluginOut.s(st["name"], max: 40).nonEmptyOr(host), url: u, key: key,
                                     width: dimWH("width"), height: dimWH("height"),

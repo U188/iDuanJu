@@ -71,7 +71,7 @@ object EpisodeGroups {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> Unit, onOpenSeries: (String) -> Unit = {}) {
+fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> Unit, onPlayFromBeginning: (String, Int) -> Unit = onPlay, onOpenSeries: (String) -> Unit = {}) {
     val c = IdjThemeColors
     val ia = IdjApp.instance
     val lib = ia.library
@@ -101,6 +101,11 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
     }
     val eps = remember(d, lineIndex) { d?.let { dd -> dd.lines.getOrNull(lineIndex)?.episodes?.takeIf { it.isNotEmpty() } ?: dd.episodes }.orEmpty() }
     val picker = remember(activeSid) { EpisodePickerState() }
+    LaunchedEffect(activeSid, ia.settings.experimentalMpv) {
+        if (!ia.settings.experimentalMpv || d?.isLive == true) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        if (d?.isLive != true) com.iduanju.jiebudiao.ui.player.MpvMediaPlayer.prewarmPool(ia)
+    }
     LaunchedEffect(eps, epGroupSize) {
         picker.group = EpisodeGroups.ranges(eps.size, epGroupSize).indexOfFirst { resume != null && resume.episodeIndex in it }.coerceAtLeast(0)
     }
@@ -255,7 +260,8 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                                 InlineStatsRow(dd)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (dd.blocks.isEmpty() && dd.nestedItems.isEmpty()) {
-                                        PrimaryPlayButton(playTitle, resumeFraction, eps.isNotEmpty(), Modifier.weight(1f), height = 48.dp) { play(activeSid, startEp) }
+                                        PrimaryPlayButton(playTitle, resumeFraction, eps.isNotEmpty(), Modifier.weight(1f), height = 48.dp,
+                                            onLongClick = { onPlayFromBeginning(activeSid, eps.firstOrNull()?.ep ?: startEp) }) { play(activeSid, startEp) }
                                     }
                                     Heart(activeSid, dd, 48.dp)
                                     if (canSwitchSource) SwitchSourceButton(48.dp) { switchSourceOpen = true }
@@ -390,6 +396,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                                 startEp = startEp,
                                 canSwitchSource = canSwitchSource,
                                 onSwitchSource = { switchSourceOpen = true },
+                                onPlayFromBeginning = { s, ep -> onPlayFromBeginning(s, ep) },
                             ) { actionsBottom = it }
                             err != null -> ErrorState(err, Modifier.padding(top = 12.dp)) { vm.retry() }
                             else -> Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -437,7 +444,8 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PrimaryPlayButton(playTitle, resumeFraction, true, Modifier.weight(1f), height = 46.dp) { play(activeSid, startEp) }
+                PrimaryPlayButton(playTitle, resumeFraction, true, Modifier.weight(1f), height = 46.dp,
+                    onLongClick = { onPlayFromBeginning(activeSid, eps.firstOrNull()?.ep ?: startEp) }) { play(activeSid, startEp) }
                 d?.let { Heart(activeSid, it, 46.dp, floating = true) }
                 if (canSwitchSource) SwitchSourceButton(46.dp, floating = true) { switchSourceOpen = true }
             }
@@ -527,4 +535,3 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
         )
     }
 }
-

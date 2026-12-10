@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,15 +42,19 @@ import com.iduanju.jiebudiao.ui.theme.IdjThemeColors
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /** High-contrast primary CTA pill: crisp deep ink on light / luminous white on dark, with embedded resume progress line. */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun PrimaryPlayButton(
     title: String,
     resumeFraction: Float,
     enabled: Boolean,
     modifier: Modifier = Modifier,
     height: Dp = 50.dp,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val c = IdjThemeColors
@@ -59,7 +65,8 @@ internal fun PrimaryPlayButton(
             .height(height)
             .clip(CircleShape)
             .background(bg)
-            .pressClick(0.97f, enabled = enabled, label = title, onClick = onClick),
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClickLabel = onLongClick?.let { "从头观看" }, onLongClick = onLongClick)
+            .semantics { contentDescription = if (onLongClick == null) title else "$title，长按从头观看" },
     ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -331,6 +338,7 @@ internal fun TabletPortraitHero(
     startEp: Int,
     canSwitchSource: Boolean = false,
     onSwitchSource: () -> Unit = {},
+    onPlayFromBeginning: (String, Int) -> Unit = { _, _ -> },
     onPlay: (String, Int) -> Unit,
 ) {
     val c = IdjThemeColors
@@ -429,7 +437,8 @@ internal fun TabletPortraitHero(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (d.blocks.isEmpty() && d.nestedItems.isEmpty()) {
-                        PrimaryPlayButton(playTitle, resumeFraction, d.episodes.isNotEmpty(), Modifier.weight(1f), height = 50.dp) { onPlay(sid, startEp) }
+                        PrimaryPlayButton(playTitle, resumeFraction, d.episodes.isNotEmpty(), Modifier.weight(1f), height = 50.dp,
+                            onLongClick = { onPlayFromBeginning(sid, d.episodes.firstOrNull()?.ep ?: startEp) }) { onPlay(sid, startEp) }
                     }
                     Heart(sid, d, 50.dp)
                     if (canSwitchSource) SwitchSourceButton(50.dp, onClick = onSwitchSource)
@@ -455,4 +464,3 @@ internal fun HeroStatChip(text: String) {
         Text(text, color = c.secondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
-

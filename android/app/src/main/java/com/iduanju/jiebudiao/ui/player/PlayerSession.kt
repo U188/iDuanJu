@@ -48,11 +48,16 @@ class VideoQueueSession(val player: ExoPlayer, val detail: HGSeriesDetail, val i
 /** High-frequency playback state. Read it in lambdas / draw blocks only, never in a screen's composition. */
 @Stable
 class PlaybackClock {
+    companion object {
+        internal fun clampBufferedStart(startMs: Long, bufferedMs: Long): Long = startMs.coerceIn(0L, bufferedMs.coerceAtLeast(0L))
+    }
     var pos by mutableLongStateOf(0L)
         internal set
     var dur by mutableLongStateOf(0L)
         internal set
     var buffered by mutableLongStateOf(0L)
+        internal set
+    var bufferedStart by mutableLongStateOf(0L)
         internal set
 
     private var seekHoldTargetMs: Long = -1L
@@ -90,6 +95,7 @@ class PlaybackClock {
         rawPosMs: Long,
         rawDurMs: Long,
         rawBufferedMs: Long,
+        rawBufferedStartMs: Long = 0L,
         live: Boolean,
         buffering: Boolean,
         nowMs: Long = android.os.SystemClock.elapsedRealtime(),
@@ -113,6 +119,7 @@ class PlaybackClock {
             dur = rawDurMs
         }
         buffered = rawBufferedMs.coerceAtLeast(0L)
+        bufferedStart = clampBufferedStart(rawBufferedStartMs, buffered)
     }
 
     internal fun reset() {
@@ -120,6 +127,7 @@ class PlaybackClock {
         pos = 0L
         dur = 0L
         buffered = 0L
+        bufferedStart = 0L
     }
 }
 
@@ -141,7 +149,11 @@ class PlayerSession internal constructor(
     private val scope: CoroutineScope,
     private val startLineId: String? = null,
     private val tvPlayback: Boolean = false,
+    private val forceStartFromBeginning: Boolean = false,
 ) {
+    /** Keep one playback engine for a continuous series session; never oscillate per episode. */
+    private enum class PlaybackEngine { EXO, MPV }
+    private var playbackEngine = PlaybackEngine.EXO
     private val lib = IdjApp.instance.library
     val fixture = BuildConfig.DEBUG && PlayerFixture.isFixture(seriesId)
     /** Chapters of a video book: the owner loads them and keeps the player. */
@@ -150,8 +162,12 @@ class PlayerSession internal constructor(
     val player: ExoPlayer = queue?.player ?: PlayerFactory.create(ctx).also { it.playWhenReady = true }
     /** Non-null while this session plays through libmpv; Compose state so PlayerView rebinds its surface. */
     private var mpvPlayer by mutableStateOf<MpvMediaPlayer?>(null)
+    @Volatile private var released = false
     /** The player the UI, clock and controls talk to: MPV when routed there, otherwise Exo. */
     val active: Player get() = mpvPlayer ?: player
+    val usingMpv: Boolean get() = mpvPlayer != null
+    val mpvDecoderInfo: String? get() = mpvPlayer?.decoderInfo()
+    val mpvOutputColorInfo: String? get() = mpvPlayer?.outputColorInfo()
     val clock = PlaybackClock()
     val seekExtractor = SeekPreviewExtractor()
 
@@ -214,6 +230,8 @@ class PlayerSession internal constructor(
     var videoAspect by mutableFloatStateOf(0f)
         private set
     val nativeHdr: Boolean by derivedStateOf { tags.range != null && tags.range != "SDR" }
+    /** Dolby Vision on Exo renders to a SurfaceView (webhtv default) so the display path applies DV colour. */
+    val dvOnExoSurface: Boolean by derivedStateOf { DecoderCaps.dvPipeline && !usingMpv && tags.dvProfile in 4..10 }
     /** First-frame picture carried over a swipe / auto-next until the new episode renders. */
     var handoff by mutableStateOf<android.graphics.Bitmap?>(null)
     /** Hides the previous episode's last frame while the next one loads. */
@@ -304,6 +322,7 @@ class PlayerSession internal constructor(
                         rawPosMs = active.currentPosition,
                         rawDurMs = active.duration,
                         rawBufferedMs = active.bufferedPosition,
+                        rawBufferedStartMs = mpvPlayer?.bufferedStartPositionMs ?: 0L,
                         live = live,
                         buffering = false,
                     )
@@ -319,7 +338,7 @@ class PlayerSession internal constructor(
         override fun onPlayerError(e: PlaybackException) = onFailed(e)
         override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; wakePoll() }
         override fun onTracksChanged(tracks: Tracks) {
-            tags = TechTags.from(player, quality)
+            tags = currentTechTags()
             audioTracks = choices(tracks, C.TRACK_TYPE_AUDIO)
             textTracks = choices(tracks, C.TRACK_TYPE_TEXT)
         }
@@ -331,6 +350,7 @@ class PlayerSession internal constructor(
                     rawPosMs = active.currentPosition,
                     rawDurMs = active.duration,
                     rawBufferedMs = active.bufferedPosition,
+                    rawBufferedStartMs = mpvPlayer?.bufferedStartPositionMs ?: 0L,
                     live = live,
                     buffering = active.playbackState == Player.STATE_BUFFERING,
                 )
@@ -339,12 +359,14 @@ class PlayerSession internal constructor(
             wakePoll()
         }
         override fun onVideoSizeChanged(size: VideoSize) {
-            tags = TechTags.from(player, quality)
+            tags = currentTechTags()
             if (size.width > 0 && size.height > 0) {
                 videoAspect = size.width * size.pixelWidthHeightRatio / size.height.toFloat()
             }
         }
     }
+
+    private fun currentTechTags(): TechTags = mpvPlayer?.techTags(quality) ?: TechTags.from(player, quality)
 
     internal fun start() {
         current = this
@@ -366,6 +388,7 @@ class PlayerSession internal constructor(
     }
 
     internal fun release() {
+        released = true
         recordProgress(force = true)
         dropMpv()
         listOf(loadJob, watchJob, stallJob, prefetchJob, streamsJob, pollJob, completedJob).forEach { it?.cancel() }
@@ -599,6 +622,7 @@ class PlayerSession internal constructor(
     private fun resumeAnchor(): Long? = if (live) null else (if (mediaReady && firstFrame) clock.pos else startedAt).takeIf { it > 0L }
 
     private fun resumeFor(index: Int): Long {
+        if (forceStartFromBeginning) return 0L
         val r = lib.progress(seriesId) ?: return 0L
         val sameEpisode = if (tvPlayback) episodes.getOrNull(index)?.ep == r.episodeNumber else r.episodeIndex == index
         return if (sameEpisode && r.seconds > 3 && r.fraction < 0.95f) (r.seconds * 1000).toLong() else 0L
@@ -677,7 +701,15 @@ class PlayerSession internal constructor(
 
     private fun play(ep: HGEpisode, p: Playable, startAt: Long) {
         if (BuildConfig.DEBUG && mpvLane(p, startAt)) return
-        if (mpvRoute(p, startAt)) return
+        val useMpv = mpvRoute(p, startAt)
+        android.util.Log.i("IDJ-ENGINE", "episode=${ep.vid} epIndex=$epIndex engineBefore=$playbackEngine selected=${if (useMpv) "MPV" else "EXO"} speed=${if (holding || holdLocked) holdSpeed else speed} uri=${p.uri.substringBefore('?').take(180)}")
+        if (useMpv) return
+        if (playbackEngine == PlaybackEngine.MPV) {
+            // A manually locked engine must not silently change on an unsupported episode.
+            dropMpv()
+            fail("当前片源 MPV 不支持，请点击 EXO 标识手动切换播放器")
+            return
+        }
         dropMpv()
         playable = p
         quality = p.quality
@@ -699,23 +731,75 @@ class PlayerSession internal constructor(
     }
 
 
-    /** MPV player: native DV P5 devices automatically, others only with 实验性 MPV 播放器 enabled. Exo state is left untouched. */
+    /** MPV is entered only by the explicit engine badge action. */
     private fun mpvRoute(p: Playable, startAt: Long): Boolean {
-        if (live || queued || channelList || fixture || p.uri.startsWith("$CENC_SCHEME://")) return false
-        if (!runCatching { MpvMediaPlayer.eligible(IdjApp.instance.settings.experimentalMpv) }.getOrDefault(false)) return false
+        val incompatibleReason = when {
+            live -> "live"
+            queued -> "queued"
+            channelList -> "channel-list"
+            fixture -> "fixture"
+            p.uri.startsWith("$CENC_SCHEME://") -> "cenc-drm"
+            playbackEngine == PlaybackEngine.EXO -> "session-pinned-exo"
+            else -> null
+        }
+        if (incompatibleReason != null) {
+            android.util.Log.i("IDJ-ENGINE", "MPV unavailable ep=${p.uri.hashCode()} reason=$incompatibleReason pinned=$playbackEngine")
+            return false
+        }
+        val allowed = playbackEngine == PlaybackEngine.MPV && MpvMediaPlayer.eligible(experimentalOptIn = true)
+        if (!runCatching { allowed }.getOrDefault(false)) {
+            android.util.Log.i("IDJ-ENGINE", "MPV unavailable ep=${p.uri.hashCode()} reason=not-manually-selected-or-sdk pinned=$playbackEngine sdk=${android.os.Build.VERSION.SDK_INT}")
+            return false
+        }
         playable = p
         quality = p.quality
         status = ""
         loadedAt = System.currentTimeMillis()
-        player.stop()
-        val m = mpvPlayer ?: MpvMediaPlayer(ctx).also { it.addListener(listener); mpvPlayer = it }
+        player.pause()
+        val m = mpvPlayer ?: MpvMediaPlayer.acquire(ctx).also { mpvPlayer = it }
+        m.addListener(listener)
         android.util.Log.i("IDJ-MPV", "route quality=${p.quality} startAt=$startAt")
         m.playWhenReady = inForeground()
         m.setPlaybackSpeed(if (holding || holdLocked) holdSpeed else speed)
-        m.load(p.uri, p.headers, startAt, lan = p.lan, hls = p.hls || p.kind == MediaKind.Hls, live = p.live)
+        m.load(p.uri, p.headers, startAt, lan = p.lan, hls = p.hls || p.kind == MediaKind.Hls, live = p.live,
+            parallelConnections = p.parallelConnections, parallelBlockBytes = p.parallelBlockBytes)
         mediaReady = true
         watchFirstFrame()
         return true
+    }
+
+    /** Called only from the visible EXO/MPV badge. The chosen engine stays pinned until user changes it. */
+    fun togglePlaybackEngine() {
+        if (live || queued || channelList || fixture) {
+            hint = "当前播放类型不支持切换播放器"
+            return
+        }
+        val p = playable
+        val ep = episode
+        if (!mediaReady || p == null || ep == null) {
+            hint = "播放器尚未就绪，暂时无法切换"
+            return
+        }
+        val at = active.currentPosition.coerceAtLeast(0L)
+        if (playbackEngine == PlaybackEngine.MPV) {
+            playbackEngine = PlaybackEngine.EXO
+            android.util.Log.i("IDJ-ENGINE", "manual switch MPV->EXO ep=${ep.vid} at=$at")
+            play(ep, p, at)
+            hint = "已切换到 EXO"
+            return
+        }
+        if (p.uri.startsWith("$CENC_SCHEME://")) {
+            hint = "CENC 解密流暂不支持 MPV，请继续使用 EXO"
+            return
+        }
+        if (!MpvMediaPlayer.eligible(experimentalOptIn = true)) {
+            hint = "当前设备不支持 MPV（需要 Android 7.0 或更高版本）"
+            return
+        }
+        playbackEngine = PlaybackEngine.MPV
+        android.util.Log.i("IDJ-ENGINE", "manual switch EXO->MPV ep=${ep.vid} at=$at")
+        play(ep, p, at)
+        if (mpvPlayer != null) hint = "已锁定 MPV；不支持的片源会提示手动切回 EXO"
     }
 
     /** Back to Exo (next play goes through Exo, or the session ends): one player at a time. */
@@ -760,7 +844,7 @@ class PlayerSession internal constructor(
         error = null
         watchJob?.cancel()
         liveRetries = 0
-        tags = TechTags.from(player, quality)
+        tags = currentTechTags()
     }
 
     /** Next episodes: resolved, opened and their first bytes local, without a second player or decoder. */
@@ -1184,11 +1268,13 @@ class PlayerSession internal constructor(
         var tick = 0
         while (currentCoroutineContext().isActive) {
             val isPlaying = active.isPlaying
+            if (usingMpv) tags = currentTechTags()
             if (mediaReady) {
                 clock.updateFromPlayer(
                     rawPosMs = active.currentPosition,
                     rawDurMs = active.duration,
                     rawBufferedMs = active.bufferedPosition,
+                    rawBufferedStartMs = mpvPlayer?.bufferedStartPositionMs ?: 0L,
                     live = live,
                     buffering = active.playbackState == Player.STATE_BUFFERING,
                 )

@@ -362,7 +362,8 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                 "p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, hlsManifest = inlineManifest,
                 width = st.optInt("width"),
                 height = st.optInt("height"),
-                parallelConnections = (pr?.optInt("connections", 0) ?: 0).coerceIn(0, 12),
+                // The plugin controls requested concurrency; this is only a generous malformed-input safety ceiling.
+                parallelConnections = (pr?.optInt("connections", 0) ?: 0).coerceIn(0, 16),
                 parallelBlockBytes = (pr?.optLong("blockBytes", 0L) ?: 0L).coerceIn(0L, 4L * 1024 * 1024).toInt(),
             )
         }

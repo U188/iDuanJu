@@ -233,10 +233,11 @@ private fun colorFallbackEffect(level: Int, hdr: Boolean): RenderEffect {
 }
 
 @OptIn(UnstableApi::class)
-fun syncWindowAndFallback(activity: Activity?, textureView: TextureView?, effect: VideoEnhanceEffect, isNativeHdr: Boolean) {
+fun syncWindowAndFallback(activity: Activity?, textureView: TextureView?, effect: VideoEnhanceEffect, isNativeHdr: Boolean, dvSurface: Boolean = false) {
     effect.sourceIsNativeHdr = isNativeHdr
     val hdr = effect.sdrToHdr && !isNativeHdr
-    applyWindowColorMode(activity?.window, hdr || isNativeHdr)
+    // DV on a SurfaceView: the decoder/display own the colour; keep the window at the default gamut (matches PlayerWindow).
+    applyWindowColorMode(activity?.window, !dvSurface && (hdr || isNativeHdr))
     if (Build.VERSION.SDK_INT >= 31) {
         val level = effect.level
         val active = textureView != null && !isNativeHdr && effect.framesProcessed == 0L &&

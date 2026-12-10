@@ -14,6 +14,12 @@ object DecoderCaps {
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     internal fun withDvColorInfo(f: androidx.media3.common.Format): androidx.media3.common.Format {
         if (f.sampleMimeType != androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION) return f
+        // A native DV decoder (e.g. c2.qti.dv.decoder) reshapes P5 itself and signals its own output dataspace;
+        // forcing BT2020/PQ here makes the display read the frames as plain HDR10 (green/red skin).
+        if (hasNativeDvDecoder) {
+            android.util.Log.i("idj", "DV colorInfo kept (native DV decoder) codecs=${f.codecs} ci=${f.colorInfo}")
+            return f
+        }
         val ci = f.colorInfo
         if (ci != null && ci.colorSpace != androidx.media3.common.Format.NO_VALUE &&
             ci.colorTransfer != androidx.media3.common.Format.NO_VALUE &&
@@ -25,6 +31,10 @@ object DecoderCaps {
         val out = f.buildUpon().setColorInfo(b.build()).build()
         android.util.Log.i("idj", "DV colorInfo patched codecs=${f.codecs} -> ${out.colorInfo}")
         return out
+    }
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private val hasNativeDvDecoder: Boolean by lazy {
+        runCatching { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION, false, false).isNotEmpty() }.getOrDefault(false)
     }
     private val infos by lazy { runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder } }.getOrDefault(emptyList()) }
     private val memo = HashMap<String, Boolean>()

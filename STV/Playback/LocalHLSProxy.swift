@@ -66,6 +66,7 @@ final class LocalHLSProxy: @unchecked Sendable {
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 20
+        c.httpMaximumConnectionsPerHost = 16
         c.httpCookieStorage = .shared
         return URLSession(configuration: c)
     }()
@@ -124,7 +125,7 @@ final class LocalHLSProxy: @unchecked Sendable {
     func mp4URL(_ upstream: String, headers: [String: String], budget: Int, parallelConnections: Int = 0) -> String? {
         guard let u = register(upstream, headers: headers, strip: false, budget: budget, kind: "v.mp4") else { return nil }
         if parallelConnections > 1, let token = Self.token(of: u) {
-            lock.lock(); routes[token]?.parallelConnections = min(parallelConnections, 12); lock.unlock()
+            lock.lock(); routes[token]?.parallelConnections = min(parallelConnections, 16); lock.unlock()
         }
         return u
     }

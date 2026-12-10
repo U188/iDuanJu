@@ -28,6 +28,8 @@ internal class ParallelRangeDataSource(
     private val connections: Int,
     private val blockBytes: Int,
     private val fallbackFactory: DataSource.Factory,
+    private val knownLength: Long? = null,
+    private val lengthProbeAttempted: Boolean = false,
 ) : DataSource {
 
     class Factory(
@@ -36,9 +38,11 @@ internal class ParallelRangeDataSource(
         private val connections: Int,
         private val blockBytes: Int,
         private val fallbackFactory: DataSource.Factory,
+        private val knownLength: Long? = null,
+        private val lengthProbeAttempted: Boolean = false,
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            ParallelRangeDataSource(client, headers, connections, blockBytes, fallbackFactory)
+            ParallelRangeDataSource(client, headers, connections, blockBytes, fallbackFactory, knownLength, lengthProbeAttempted)
     }
 
     private var listener: TransferListener? = null
@@ -48,7 +52,11 @@ internal class ParallelRangeDataSource(
 
     private val lock = Object()
     private val buffer = TreeMap<Long, ByteArray>()
-    private var executor = Executors.newFixedThreadPool(connections.coerceAtLeast(1)) { r ->
+    private val blockEnds = HashMap<Long, Long>()
+    private var bufferedBytes = 0L
+    private var inFlightBytes = 0L
+    private val workerCount = connections.coerceIn(1, MAX_WORKERS)
+    private var executor = Executors.newFixedThreadPool(workerCount) { r ->
         Thread(r, "parallel-range").apply { isDaemon = true }
     }
     private val nextBlock = AtomicLong(0)
@@ -58,6 +66,32 @@ internal class ParallelRangeDataSource(
     private var sendOffset = 0
     private var failure: Throwable? = null
     @Volatile private var closed = false
+    /** Distinguishes late network completions from a subsequent open() on this same instance. */
+    private var generation = 0L
+
+    /** Total object length discovered by the 0-0 probe, or the fallback HTTP response headers. */
+    internal val resourceLength: Long
+        get() {
+            if (total > 0L) return total
+            val response = delegate?.responseHeaders.orEmpty()
+            response.entries.firstOrNull { it.key.equals("Content-Range", true) }
+                ?.value?.firstOrNull()?.let { value ->
+                    Regex("""/(\d+)\s*$""").find(value)?.groupValues?.get(1)?.toLongOrNull()?.let { return it }
+                }
+            return response.entries.firstOrNull { it.key.equals("Content-Length", true) }
+                ?.value?.firstOrNull()?.toLongOrNull() ?: -1L
+        }
+
+    /** Total resource size discovered by the Range probe or exposed by the normal HTTP fallback. */
+    internal val totalBytes: Long
+        get() {
+            if (total > 0L) return total
+            val h = delegate?.responseHeaders.orEmpty()
+            h.entries.firstOrNull { it.key.equals("Content-Range", true) }?.value?.firstOrNull()?.let { value ->
+                Regex("""/(\d+)\s*$""").find(value)?.groupValues?.get(1)?.toLongOrNull()?.let { return it }
+            }
+            return h.entries.firstOrNull { it.key.equals("Content-Length", true) }?.value?.firstOrNull()?.toLongOrNull() ?: -1L
+        }
 
     override fun addTransferListener(transferListener: TransferListener) {
         listener = transferListener
@@ -67,31 +101,46 @@ internal class ParallelRangeDataSource(
     override fun open(dataSpec: DataSpec): Long {
         spec = dataSpec
         uri = dataSpec.uri
+        val openGeneration: Long
         // 同一实例可能在 close() 后被再次 open（seek 重开），先重置全部状态。
         synchronized(lock) {
+            openGeneration = ++generation
             buffer.clear()
+            blockEnds.clear()
+            bufferedBytes = 0L
+            inFlightBytes = 0L
             failure = null
             closed = false
             sendOffset = 0
+            total = -1L
+            endPos = -1L
+            sendAt = dataSpec.position
+            nextBlock.set(SharedRangeBlockCache.rangeAt(dataSpec.position, blockBytes, Long.MAX_VALUE)?.start ?: dataSpec.position)
             lock.notifyAll()
         }
         if (executor.isShutdown) {
-            executor = Executors.newFixedThreadPool(connections.coerceAtLeast(1)) { r ->
+            executor = Executors.newFixedThreadPool(workerCount) { r ->
                 Thread(r, "parallel-range").apply { isDaemon = true }
             }
         }
-        val block = blockBytes.coerceIn(64 * 1024, 4 * 1024 * 1024)
-        val probedTotal = probeTotal() ?: return openDelegate(dataSpec)
-        total = probedTotal
+        // The MPV loopback proxy can share its already completed length probe with this source.
+        // Without this hint every seek incurred an avoidable second bytes=0-0 request.
+        val probedTotal = knownLength?.takeIf { it > 0L }
+            ?: (if (lengthProbeAttempted) null else probeTotal())
+            ?: return openDelegate(dataSpec)
         val start = dataSpec.position
         val end = if (dataSpec.length == C.LENGTH_UNSET.toLong()) probedTotal - 1
             else min(probedTotal - 1, dataSpec.position + dataSpec.length - 1)
         if (start > end) throw IOException("Range not satisfiable: $start-$end/$probedTotal")
-        endPos = end
-        sendAt = start
-        nextBlock.set(start)
+        synchronized(lock) {
+            if (generation != openGeneration || closed) throw IOException("Range source closed during open")
+            total = probedTotal
+            endPos = end
+            sendAt = start
+            nextBlock.set(SharedRangeBlockCache.rangeAt(start, blockBytes, end)?.start ?: start)
+        }
         listener?.onTransferStart(this, dataSpec, false)
-        repeat(connections.coerceAtLeast(1)) { spawnWorker(block) }
+        repeat(workerCount) { spawnWorker(openGeneration) }
         return end - start + 1
     }
 
@@ -104,16 +153,7 @@ internal class ParallelRangeDataSource(
 
     private fun probeTotal(): Long? {
         val url = uri?.toString() ?: return null
-        val req = requestBuilder(url, "bytes=0-0")
-        return try {
-            client.newCall(req).execute().use { resp ->
-                if (resp.code != 206) return null
-                val cr = resp.header("Content-Range") ?: return null
-                Regex("""/(\d+)\s*$""").find(cr)?.groupValues?.get(1)?.toLongOrNull()
-            }
-        } catch (_: Exception) {
-            null
-        }
+        return SharedRangeBlockCache.probeLength(client, url, headers)
     }
 
     private fun requestBuilder(url: String, range: String): Request {
@@ -125,26 +165,51 @@ internal class ParallelRangeDataSource(
         return b.build()
     }
 
-    private fun spawnWorker(block: Int) {
+    private fun spawnWorker(workerGeneration: Long) {
         executor.execute {
-            while (!closed) {
+            while (isCurrent(workerGeneration)) {
+                var bs = 0L
+                var be = 0L
                 synchronized(lock) {
-                    while (buffer.size >= connections * 2 && !closed && failure == null) {
+                    while (isCurrent(workerGeneration) && failure == null) {
+                        val candidate = nextBlock.get()
+                        if (candidate > endPos) return@execute
+                        // Small startup ranges reduce first-byte latency; grow ranges as playback advances.
+                        val segment = SharedRangeBlockCache.rangeAt(candidate, blockBytes, endPos) ?: return@execute
+                        val bsAligned = segment.start
+                        val candidateEnd = segment.end
+                        val bytesNeeded = candidateEnd - bsAligned + 1
+                        val prefetchEnd = min(endPos + 1, sendAt + prefetchWindowBytes())
+                        // Always permit the block containing the current read position. For
+                        // speculative blocks, keep the complete block inside the byte window.
+                        val containsReadPosition = candidate <= sendAt && candidateEnd >= sendAt
+                        val withinLookahead = containsReadPosition || candidateEnd < prefetchEnd
+                        if (withinLookahead && bufferedBytes + inFlightBytes + bytesNeeded <= MAX_BUFFERED_BYTES) {
+                            bs = bsAligned
+                            be = candidateEnd
+                            nextBlock.set(candidateEnd + 1)
+                            inFlightBytes += bytesNeeded
+                            break
+                        }
                         try { lock.wait() } catch (_: InterruptedException) { return@execute }
                     }
-                    if (closed || failure != null) return@execute
+                    if (!isCurrent(workerGeneration) || failure != null) return@execute
                 }
-                val bs = nextBlock.getAndAdd(block.toLong())
-                if (bs > endPos) return@execute
-                val be = min(endPos, bs + block - 1)
                 try {
                     val bytes = fetchBlock(bs, be)
                     synchronized(lock) {
+                        if (generation != workerGeneration || closed) return@synchronized
+                        inFlightBytes -= (be - bs + 1)
+                        buffer.remove(bs)?.let { bufferedBytes -= it.size }
+                        bufferedBytes += bytes.size
                         buffer[bs] = bytes
+                        blockEnds[bs] = be + 1
                         lock.notifyAll()
                     }
                 } catch (e: Exception) {
                     synchronized(lock) {
+                        if (generation != workerGeneration || closed) return@synchronized
+                        inFlightBytes -= (be - bs + 1)
                         if (failure == null) failure = e
                         lock.notifyAll()
                     }
@@ -155,17 +220,10 @@ internal class ParallelRangeDataSource(
     }
 
     private fun fetchBlock(start: Long, end: Long): ByteArray {
-        val expected = (end - start + 1).toInt()
         var last: Exception = IOException("range fetch failed")
         repeat(2) {
             try {
-                val req = requestBuilder(uri.toString(), "bytes=$start-$end")
-                client.newCall(req).execute().use { resp ->
-                    if (resp.code != 206) throw IOException("upstream HTTP ${resp.code}")
-                    val bytes = resp.body?.bytes() ?: throw IOException("empty range response")
-                    if (bytes.size != expected) throw IOException("range length mismatch ${bytes.size} != $expected")
-                    return bytes
-                }
+                return SharedRangeBlockCache.get(client, uri.toString(), headers, start, end)
             } catch (e: Exception) {
                 last = e
             }
@@ -178,24 +236,28 @@ internal class ParallelRangeDataSource(
         if (length == 0) return 0
         val sp = spec ?: return C.RESULT_END_OF_INPUT
         val taken: Int = synchronized(lock) {
-            while (!this.buffer.containsKey(sendAt) && failure == null && !closed) {
+            val cachedEntry = { this.buffer.floorEntry(sendAt)?.takeIf { sendAt < (blockEnds[it.key] ?: Long.MIN_VALUE) } }
+            while (cachedEntry() == null && failure == null && !closed) {
                 if (sendAt > endPos) return C.RESULT_END_OF_INPUT
                 try { lock.wait() } catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw IOException("interrupted") }
             }
             // 已缓冲的块优先于后续块的失败：先把手头这块喂完，缺块时才抛错。
-            val chunk = this.buffer[sendAt]
-            if (chunk == null) {
+            val entry = cachedEntry()
+            val chunk = entry?.value
+            if (chunk == null || entry == null) {
                 failure?.let { throw IOException(it) }
                 return C.RESULT_END_OF_INPUT
             }
-            val available = chunk.size - sendOffset
+            val chunkStart = entry.key
+            val chunkOffset = (sendAt - chunkStart).toInt()
+            val available = chunk.size - chunkOffset
             val take = min(length, available)
-            System.arraycopy(chunk, sendOffset, buffer, offset, take)
-            sendOffset += take
-            if (sendOffset >= chunk.size) {
-                this.buffer.remove(sendAt)
-                sendAt += blockBytes.coerceIn(64 * 1024, 4 * 1024 * 1024).toLong()
-                sendOffset = 0
+            System.arraycopy(chunk, chunkOffset, buffer, offset, take)
+            sendAt += take
+            if (sendAt >= (blockEnds[chunkStart] ?: Long.MAX_VALUE)) {
+                this.buffer.remove(chunkStart)
+                bufferedBytes -= chunk.size
+                blockEnds.remove(chunkStart)
                 lock.notifyAll()
             }
             take
@@ -209,12 +271,28 @@ internal class ParallelRangeDataSource(
 
     override fun getResponseHeaders(): Map<String, List<String>> = delegate?.responseHeaders ?: emptyMap()
 
+    private fun isCurrent(workerGeneration: Long): Boolean = synchronized(lock) {
+        generation == workerGeneration && !closed
+    }
+
     override fun close() {
-        closed = true
-        synchronized(lock) { lock.notifyAll() }
+        synchronized(lock) {
+            generation++
+            closed = true
+            buffer.clear(); blockEnds.clear(); bufferedBytes = 0L
+            lock.notifyAll()
+        }
         executor.shutdownNow()
         delegate?.close()
         delegate = null
         spec?.let { listener?.onTransferEnd(this, it, false) }
+    }
+
+    private companion object {
+        // Inspired by VIP模板.py: bounded lookahead, not connections × a fixed large block.
+        const val MAX_BUFFERED_BYTES = 16L * 1024 * 1024
+        const val MAX_WORKERS = 16
+
+        fun prefetchWindowBytes(): Long = 4L * 1024 * 1024
     }
 }

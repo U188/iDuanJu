@@ -43,6 +43,7 @@ import com.iduanju.jiebudiao.tvbox.TVBoxMediaGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -70,6 +71,18 @@ internal object PlayerHttp {
             if (sf != null) return direct.newBuilder().socketFactory(sf).build()
         }
         return baseClient
+    }
+    /** Range workers need one OkHttp request slot per plugin-declared connection; default per-host limit is only 5. */
+    fun rangeClient(lan: Boolean, targetUrl: String?, connections: Int): OkHttpClient {
+        val count = connections.coerceIn(2, 16)
+        val dispatcher = Dispatcher().apply {
+            maxRequests = maxOf(64, count)
+            maxRequestsPerHost = count
+        }
+        return client(lan, targetUrl).newBuilder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(count, 3, TimeUnit.MINUTES))
+            .build()
     }
     /** Same pool with a short overall limit (sniffing). */
     fun quick(lan: Boolean, ms: Long, targetUrl: String? = null): OkHttpClient =
@@ -251,7 +264,7 @@ internal object PlayerSources {
                     // 插件声明 parallelRange 的渐进式文件：并行分块拉取（不支持 Range 时数据源内部回落普通 HTTP）。
                     val upstream: DataSource.Factory = if (parallelConnections > 1 && !live) {
                         ParallelRangeDataSource.Factory(
-                            PlayerHttp.client(lan, targetUrl), PlayerHttp.safe(headers),
+                            PlayerHttp.rangeClient(lan, targetUrl, parallelConnections), PlayerHttp.safe(headers),
                             parallelConnections, parallelBlockBytes, http,
                         )
                     } else http

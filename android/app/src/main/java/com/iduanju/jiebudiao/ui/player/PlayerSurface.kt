@@ -56,7 +56,10 @@ internal fun PlayerSurface(session: PlayerSession, ui: PlayerUi, enhance: Enhanc
     val zoom = animateFloatAsState(target, tween(Motion.MEDIUM), label = "videoZoom")
     Box(modifier.background(Color.Black)) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = ui.dragY }) {
-            VideoView(session, enhance, Modifier.fillMaxSize().clipToBounds().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
+            val dvSurface = session.dvOnExoSurface
+            key(dvSurface) {
+                VideoView(session, enhance, dvSurface, Modifier.fillMaxSize().clipToBounds().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
+            }
         }
         if (session.shade) Box(Modifier.fillMaxSize().background(Color.Black))
         // First frame of the new episode until the player renders it (no second ExoPlayer / MediaCodec).
@@ -71,10 +74,12 @@ internal fun PlayerSurface(session: PlayerSession, ui: PlayerUi, enhance: Enhanc
 }
 
 @Composable
-private fun VideoView(session: PlayerSession, enhance: EnhanceState, modifier: Modifier) {
+private fun VideoView(session: PlayerSession, enhance: EnhanceState, dvSurface: Boolean, modifier: Modifier) {
     AndroidView(
         factory = {
-            (android.view.LayoutInflater.from(it).inflate(com.iduanju.jiebudiao.R.layout.player_texture_view, null) as PlayerView).apply {
+            val layout = if (dvSurface) com.iduanju.jiebudiao.R.layout.player_surface_view else com.iduanju.jiebudiao.R.layout.player_texture_view
+            android.util.Log.i("idj", "VideoView surface=" + if (dvSurface) "SurfaceView(DV)" else "TextureView")
+            (android.view.LayoutInflater.from(it).inflate(layout, null) as PlayerView).apply {
                 useController = false
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)

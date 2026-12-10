@@ -571,6 +571,7 @@ fun RootScreen(initialRoute: String? = null) {
                                     seriesId = sid,
                                     onBack = { nav.popBackStack() },
                                     onPlay = { s, ep -> nav.navigate(Routes.player(s, ep)) },
+                                    onPlayFromBeginning = { s, ep -> nav.navigate(Routes.fromBeginning(s, ep)) },
                                     onOpenSeries = { nav.navigate(Routes.detail(it)) },
                                 )
                             }
@@ -595,6 +596,25 @@ fun RootScreen(initialRoute: String? = null) {
                                 startEp = e.arguments!!.getInt("ep"),
                                 onBack = { nav.popBackStack() },
                                 onSwitchSeries = { sid -> nav.navigate(Routes.player(sid, 0)) { popUpTo("player/{sid}/{ep}") { inclusive = true } } },
+                            )
+                        }
+                        composable(
+                            "playerFromStart/{sid}/{ep}",
+                            arguments = listOf(
+                                navArgument("sid") { type = NavType.StringType },
+                                navArgument("ep") { type = NavType.IntType },
+                            ),
+                            enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(if (reduceMotion) Motion.REDUCED_FADE else 180)) },
+                            exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (reduceMotion) Motion.REDUCED_FADE else 160)) },
+                            popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                            popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (reduceMotion) Motion.REDUCED_FADE else 160)) },
+                        ) { e ->
+                            PlayerScreen(
+                                seriesId = e.arguments!!.getString("sid")!!,
+                                startEp = e.arguments!!.getInt("ep"),
+                                onBack = { nav.popBackStack() },
+                                onSwitchSeries = { sid -> nav.navigate(Routes.player(sid, 0)) { popUpTo("playerFromStart/{sid}/{ep}") { inclusive = true } } },
+                                forceStartFromBeginning = true,
                             )
                         }
                     }
