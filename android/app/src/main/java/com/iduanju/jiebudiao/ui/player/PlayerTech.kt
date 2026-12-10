@@ -157,9 +157,11 @@ internal class EnhanceState(private val ctx: Context, private val session: Playe
     val effect = VideoEnhanceEffect(level, sdrToHdr)
     private val installer = VideoEnhancer(session.player, effect)
 
-    val enhanceOn: Boolean get() = level > 0 && !failed
-    val hdrOn: Boolean get() = sdrToHdr && !failed && !session.nativeHdr
-    private val wanted: Boolean get() = !failed && (level > 0 || (sdrToHdr && !session.nativeHdr))
+    /** libmpv renders straight to the surface; the Media3 effect pipeline does not apply. */
+    val onMpv: Boolean get() = session.active !== session.player
+    val enhanceOn: Boolean get() = level > 0 && !failed && !onMpv
+    val hdrOn: Boolean get() = sdrToHdr && !failed && !session.nativeHdr && !onMpv
+    private val wanted: Boolean get() = !failed && !onMpv && (level > 0 || (sdrToHdr && !session.nativeHdr))
 
     fun sync(activity: android.app.Activity?) {
         effect.level = if (failed) 0 else level
@@ -167,7 +169,7 @@ internal class EnhanceState(private val ctx: Context, private val session: Playe
         syncWindowAndFallback(activity, textureView, effect, session.nativeHdr)
     }
 
-    fun install() = installer.install(wanted, session.live)
+    fun install() { if (!onMpv) installer.install(wanted, session.live) }
 
     fun onFailure(): Boolean {
         if (failed) return false
@@ -184,6 +186,7 @@ internal class EnhanceState(private val ctx: Context, private val session: Playe
     }
 
     fun applyLevel(value: Int) {
+        if (onMpv) { session.hint = "MPV 播放器下暂不支持画质增强"; return }
         if (value > 0 && failed) { session.hint = "当前设备不支持 GPU 画质增强"; return }
         level = value
         PlayerPrefs.setEnhanceLevel(ctx, value)
@@ -192,6 +195,7 @@ internal class EnhanceState(private val ctx: Context, private val session: Playe
 
     fun applyHdr(on: Boolean) {
         when {
+            onMpv -> session.hint = "MPV 播放器下暂不支持画质增强"
             session.nativeHdr -> session.hint = "当前片源已是原生 ${session.tags.range}"
             on && failed -> session.hint = "当前设备不支持 GPU 画质增强"
             else -> {

@@ -309,7 +309,7 @@ class PlayerSession internal constructor(
                     )
                 }
                 // Radio channels and audio-only files never render a frame.
-                if (player.currentTracks.groups.isNotEmpty() && !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) frameShown()
+                if (active.currentTracks.groups.isNotEmpty() && !active.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) frameShown()
             }
             if (state == Player.STATE_BUFFERING && firstFrame && mediaReady) watchStall()
             if (state == Player.STATE_ENDED && mediaReady) onEnded()
@@ -712,7 +712,7 @@ class PlayerSession internal constructor(
         android.util.Log.i("IDJ-MPV", "route quality=${p.quality} startAt=$startAt")
         m.playWhenReady = inForeground()
         m.setPlaybackSpeed(if (holding || holdLocked) holdSpeed else speed)
-        m.load(p.uri, p.headers, startAt)
+        m.load(p.uri, p.headers, startAt, lan = p.lan, hls = p.hls || p.kind == MediaKind.Hls, live = p.live)
         mediaReady = true
         watchFirstFrame()
         return true
@@ -1165,13 +1165,13 @@ class PlayerSession internal constructor(
     }
 
     fun selectAudio(t: TrackChoice) {
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+        active.trackSelectionParameters = active.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)).build()
     }
 
     /** null = subtitles off. */
     fun selectText(t: TrackChoice?) {
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+        active.trackSelectionParameters = active.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, t == null)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .apply { if (t != null) addOverride(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)) }.build()

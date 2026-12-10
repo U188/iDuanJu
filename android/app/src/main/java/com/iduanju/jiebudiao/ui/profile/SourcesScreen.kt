@@ -167,6 +167,10 @@ fun SourcesScreen(onBack: () -> Unit) {
                 prefetch = it; ia.settings.prefetchEnabled = it
             }
             RowDivider()
+            SwitchRow("实验：MPV 播放器（杜比视界）", ProfileIcons.play, "默认关闭；开启后支持的片源改用 libmpv 播放，画质增强暂不可用", ia.settings.experimentalMpv) {
+                ia.settings.updateExperimentalMpv(it)
+            }
+            RowDivider()
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("播放缓存上限", color = c.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
