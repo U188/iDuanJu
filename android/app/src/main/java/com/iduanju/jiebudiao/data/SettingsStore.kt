@@ -181,7 +181,6 @@ class SettingsStore(ctx: Context) {
         val folder = HomeFolder(id = fid, name = cleanName, icon = icon, sourceKeys = normKeys, lastActiveKey = normKeys.firstOrNull(), locked = locked)
         val nextFolders = cleanedExisting + folder
         homeFolders = nextFolders
-        if (locked) unlockedFolderIds = unlockedFolderIds + fid
         writeFolders(nextFolders)
         setHomeHiddenBatch(normKeys, false)
 
@@ -273,6 +272,8 @@ class SettingsStore(ctx: Context) {
     }
 
     fun updateFolder(updated: HomeFolder) {
+        val current = homeFolders.firstOrNull { it.id == updated.id }
+        if (current?.locked == true && !updated.locked && updated.id !in unlockedFolderIds) return
         val normKeys = updated.sourceKeys.map(::normalizeHomeKey).filter { it.isNotBlank() }.distinct()
         if (normKeys.isEmpty()) {
             dissolveFolder(updated.id, foldMembers = false)

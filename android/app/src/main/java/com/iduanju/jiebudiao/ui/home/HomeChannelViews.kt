@@ -182,6 +182,10 @@ internal fun ChannelSheet(
     currentKey: String,
     onDismiss: () -> Unit,
     onPickKey: (String, Int?) -> Unit,
+    onFolderSensitive: ((com.iduanju.jiebudiao.data.HomeFolder, () -> Unit) -> Unit)? = null,
+    onFolderEnableLock: ((com.iduanju.jiebudiao.data.HomeFolder, () -> Unit) -> Unit)? = null,
+    onManageFallbackPassword: (() -> Unit)? = null,
+    fallbackPasswordSet: Boolean = false,
 ) {
     val c = IdjThemeColors
     val settings = IdjApp.instance.settings
@@ -283,6 +287,10 @@ internal fun ChannelSheet(
                         next.add(0, key)
                         settings.updateHomeOrder(next)
                     },
+                    onFolderSensitive = onFolderSensitive,
+                    onFolderEnableLock = onFolderEnableLock,
+                    onManageFallbackPassword = onManageFallbackPassword,
+                    fallbackPasswordSet = fallbackPasswordSet,
                 )
             } else {
                 ChannelOrderBody(
@@ -397,6 +405,10 @@ private fun ChannelWorkbenchBody(
     onToggleFeaturesExpanded: () -> Unit,
     onPickKey: (String, Int?) -> Unit,
     onPinToTop: (String) -> Unit,
+    onFolderSensitive: ((com.iduanju.jiebudiao.data.HomeFolder, () -> Unit) -> Unit)? = null,
+    onFolderEnableLock: ((com.iduanju.jiebudiao.data.HomeFolder, () -> Unit) -> Unit)? = null,
+    onManageFallbackPassword: (() -> Unit)? = null,
+    fallbackPasswordSet: Boolean = false,
 ) {
     val c = IdjThemeColors
     val settings = IdjApp.instance.settings
@@ -474,14 +486,14 @@ private fun ChannelWorkbenchBody(
                     items(settings.homeFolders, key = { it.id }) { f ->
                         Row(
                             Modifier.clip(CircleShape).background(c.card).border(0.8.dp, c.cardBorder, CircleShape)
-                                .clickable { wbEditingFolder = f }.padding(horizontal = 11.dp, vertical = 5.dp),
+                                .clickable { val action = { wbEditingFolder = f }; if (onFolderSensitive != null) onFolderSensitive(f, action) else action() }.padding(horizontal = 11.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(folderIconVector(f.icon, f.locked), null, tint = c.accent, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(f.name, color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(4.dp))
-                            Text("${f.sourceKeys.size}", color = c.secondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            Text(if (f.locked && f.id !in settings.unlockedFolderIds) "锁" else "${f.sourceKeys.size}", color = c.secondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
                 }
@@ -492,8 +504,14 @@ private fun ChannelWorkbenchBody(
                 initialFolder = ef,
                 allSources = allItems,
                 onDismiss = { wbEditingFolder = null },
-                onSave = { settings.updateFolder(it); wbEditingFolder = null },
-                onDissolve = { settings.dissolveFolder(ef.id); wbEditingFolder = null },
+                onSave = { updated ->
+                    val action = { settings.updateFolder(updated); if (!updated.locked) settings.markFolderUnlocked(ef.id, false); wbEditingFolder = null }
+                    when { ef.locked && !updated.locked && onFolderSensitive != null -> onFolderSensitive(ef, action); !ef.locked && updated.locked && onFolderEnableLock != null -> onFolderEnableLock(ef, action); else -> action() }
+                },
+                onDissolve = { val action = { settings.dissolveFolder(ef.id); wbEditingFolder = null }; if (onFolderSensitive != null) onFolderSensitive(ef, action) else action() },
+                onBeforeDisableLock = { action -> if (onFolderSensitive != null) onFolderSensitive(ef, action) else action() },
+                fallbackPasswordSet = fallbackPasswordSet,
+                onManageFallbackPassword = onManageFallbackPassword,
             )
         }
         if (wbCreating) {
@@ -501,7 +519,12 @@ private fun ChannelWorkbenchBody(
                 initialFolder = null,
                 allSources = allItems,
                 onDismiss = { wbCreating = false },
-                onSave = { settings.createFolder(it.name, it.icon, it.sourceKeys, it.locked); wbCreating = false },
+                onSave = { updated ->
+                    val action = { settings.createFolder(updated.name, updated.icon, updated.sourceKeys, updated.locked); wbCreating = false }
+                    if (updated.locked && onFolderEnableLock != null) onFolderEnableLock(updated, action) else action()
+                },
+                fallbackPasswordSet = fallbackPasswordSet,
+                onManageFallbackPassword = onManageFallbackPassword,
             )
         }
         activeBuckets.forEach { bk ->
@@ -890,6 +913,8 @@ internal fun ChannelBar(
     onRenameSource: (HomePageRef) -> Unit,
     onSearchFolder: (String) -> Unit,
     onToast: (String) -> Unit,
+    onFolderSensitive: ((com.iduanju.jiebudiao.data.HomeFolder, () -> Unit) -> Unit)? = null,
+    onFolderEnableLock: ((com.iduanju.jiebudiao.data.HomeFolder, () -> Unit) -> Unit)? = null,
 ) {
     val c = IdjThemeColors
     val app = IdjApp.instance
@@ -1062,27 +1087,30 @@ internal fun ChannelBar(
                             DropdownMenuItem(
                                 text = { Text("编辑文件夹") },
                                 leadingIcon = { Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(18.dp)) },
-                                onClick = { menuToken = null; onEditFolder(entry.folder) },
+                                onClick = { menuToken = null; val action = { onEditFolder(entry.folder) }; if (onFolderSensitive != null) onFolderSensitive(entry.folder, action) else action() },
                             )
                             DropdownMenuItem(
                                 text = { Text("添加 / 移出片源") },
                                 leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)) },
-                                onClick = { menuToken = null; onEditFolder(entry.folder) },
+                                onClick = { menuToken = null; val action = { onEditFolder(entry.folder) }; if (onFolderSensitive != null) onFolderSensitive(entry.folder, action) else action() },
                             )
                             DropdownMenuItem(
                                 text = { Text("仅搜此文件夹") },
                                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = c.accent, modifier = Modifier.size(18.dp)) },
-                                onClick = { menuToken = null; onSearchFolder(entry.folder.id) },
+                                onClick = { menuToken = null; val action = { onSearchFolder(entry.folder.id) }; if (onFolderSensitive != null) onFolderSensitive(entry.folder, action) else action() },
                             )
                             DropdownMenuItem(
                                 text = { Text("整组停用片源") },
                                 leadingIcon = { Icon(Icons.Outlined.PauseCircle, null, modifier = Modifier.size(18.dp)) },
                                 onClick = {
                                     menuToken = null
-                                    val pIds = entry.members.mapNotNull { (it.target as? PluginStore.Installed)?.id }
-                                    if (pIds.isNotEmpty()) app.plugins.setEnabledBatch(pIds.toSet(), false)
-                                    entry.members.mapNotNull { (it.target as? CMSSite)?.key }.forEach { app.cms.setEnabled(it, false) }
-                                    onToast("已整组停用「${entry.folder.name}」片源")
+                                    val action = {
+                                        val pIds = entry.members.mapNotNull { (it.target as? PluginStore.Installed)?.id }
+                                        if (pIds.isNotEmpty()) app.plugins.setEnabledBatch(pIds.toSet(), false)
+                                        entry.members.mapNotNull { (it.target as? CMSSite)?.key }.forEach { app.cms.setEnabled(it, false) }
+                                        onToast("已整组停用「${entry.folder.name}」片源")
+                                    }
+                                    if (onFolderSensitive != null) onFolderSensitive(entry.folder, action) else action()
                                 },
                             )
                             DropdownMenuItem(
@@ -1090,7 +1118,8 @@ internal fun ChannelBar(
                                 leadingIcon = { Icon(if (entry.folder.locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null, modifier = Modifier.size(18.dp)) },
                                 onClick = {
                                     menuToken = null
-                                    settings.updateFolder(entry.folder.copy(locked = !entry.folder.locked))
+                                    val action = { if (!entry.folder.locked) settings.updateFolder(entry.folder.copy(locked = true)) else { settings.markFolderUnlocked(entry.folder.id, true); settings.updateFolder(entry.folder.copy(locked = false)); settings.markFolderUnlocked(entry.folder.id, false) } }
+                                    if (entry.folder.locked && onFolderSensitive != null) onFolderSensitive(entry.folder, action) else if (!entry.folder.locked && onFolderEnableLock != null) onFolderEnableLock(entry.folder, action) else action()
                                 },
                             )
                             DropdownMenuItem(
@@ -1108,8 +1137,8 @@ internal fun ChannelBar(
                                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = c.danger, modifier = Modifier.size(18.dp)) },
                                 onClick = {
                                     menuToken = null
-                                    settings.dissolveFolder(entry.folder.id)
-                                    onToast("已解散「${entry.folder.name}」，片源已放回顶栏")
+                                    val action = { settings.dissolveFolder(entry.folder.id); onToast("已解散「${entry.folder.name}」，片源已放回顶栏") }
+                                    if (onFolderSensitive != null) onFolderSensitive(entry.folder, action) else action()
                                 },
                             )
                         }
@@ -1262,6 +1291,9 @@ internal fun HomeFolderEditorDialog(
     onDismiss: () -> Unit,
     onSave: (com.iduanju.jiebudiao.data.HomeFolder) -> Unit,
     onDissolve: (() -> Unit)? = null,
+    onBeforeDisableLock: (((() -> Unit)) -> Unit)? = null,
+    onManageFallbackPassword: (() -> Unit)? = null,
+    fallbackPasswordSet: Boolean = false,
 ) {
     val c = IdjThemeColors
     val candidates = remember(allSources) { allSources.filter { it.canHideFromHome } }
@@ -1300,9 +1332,16 @@ internal fun HomeFolderEditorDialog(
             Box(
                 Modifier.clip(CircleShape).background(if (locked) c.accentSoft else c.card)
                     .border(0.8.dp, if (locked) c.accent else c.cardBorder, CircleShape)
-                    .clickable { locked = !locked }.padding(horizontal = 10.dp, vertical = 5.dp),
+                    .clickable { if (locked && initialFolder != null && onBeforeDisableLock != null) onBeforeDisableLock { locked = false } else locked = !locked }.padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(if (locked) "隐私锁: 开" else "隐私锁: 关", color = if (locked) c.accent else c.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (initialFolder != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("兜底密码：${if (fallbackPasswordSet) "已设置" else "未设置"}", color = c.secondary, fontSize = 13.sp)
+                GlassButton(if (fallbackPasswordSet) "设置 / 修改" else "设置", onClick = { onManageFallbackPassword?.invoke() })
             }
         }
         if (candidates.size > 6) {

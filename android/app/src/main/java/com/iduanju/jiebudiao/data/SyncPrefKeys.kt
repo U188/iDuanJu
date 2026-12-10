@@ -27,7 +27,7 @@ internal object SyncPrefKeys {
         PREFS_NOVEL to setOf("rankSource"),
     )
     private val deviceLocalPrefixes = mapOf(
-        PREFS_IDJ to listOf("stv.huangguo."),
+        PREFS_IDJ to listOf("stv.huangguo.", "stv.folderLock.guard."),
         PREFS_NOVEL to listOf("cloudShelf."),
     )
 
